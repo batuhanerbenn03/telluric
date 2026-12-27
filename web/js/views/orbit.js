@@ -81,7 +81,7 @@ function buildOrbitVerdict(result, status, experimentId, cfg) {
     primaryValue: multStr,
     primaryUnit: "daha iyi",
     primaryLabel: "Rastgeleye göre",
-    secondaryMetric: `${weightLabel} · ${replayLabel} · ${igStr} nats/olay`,
+    secondaryMetric: `${weightLabel} · ${replayLabel}`,
     experimentId,
     provenance: prov
   });
@@ -110,7 +110,7 @@ async function executeOrbit(container, cfg) {
       const prevMult = `${Math.exp(prev.test_ig).toFixed(1).replace(".", ",")}×`;
       const nextMult = `${Math.exp(data.test_ig).toFixed(1).replace(".", ",")}×`;
       const modeText = data.replay === "revision_filtered" ? "Düzeltilenler hariç" : "Tüm kayıtlar";
-      lastChangeNote = `Güncellendi (${modeText}): ${prevMult} → ${nextMult} (${formatSigned(prev.test_ig, 2)} → ${formatSigned(data.test_ig, 2)} nats/olay)`;
+      lastChangeNote = `Değişti (${modeText}): başarı ${prevMult} → ${nextMult}`;
     }
 
     if (data) {
@@ -121,6 +121,7 @@ async function executeOrbit(container, cfg) {
       }
     }
 
+    activeAbort = null;
     setState((s) => ({
       orbit: {
         ...s.orbit,
@@ -134,7 +135,13 @@ async function executeOrbit(container, cfg) {
     }));
     await mount(container, getState());
   } catch (err) {
-    if (err && err.name === "AbortError") return;
+    activeAbort = null;
+    if (err && err.name === "AbortError") {
+      setState((s) => ({
+        orbit: { ...s.orbit, status: s.orbit.result ? "ready" : "idle" }
+      }));
+      return;
+    }
     setState((s) => ({
       orbit: { ...s.orbit, status: "error", error: err.message }
     }));
@@ -178,20 +185,20 @@ export async function mount(container, state) {
 
   const splitBar = createElement("section", { className: "panel stack", style: "gap: 10px;" }, [
     createElement("div", { className: "row-between" }, [
-      createElement("span", { className: "panel-label", textContent: "KRONOLOJİK DEĞERLENDİRME PENCERELERİ" }),
+      createElement("span", { className: "panel-label", textContent: "NASIL TEST EDİLDİ? (ESKİ → AYAR → YENİ)" }),
       createSourceBadge({ title: "Kronolojik ayrım", data_sources: ["SRC-01"], method_sources: ["SRC-19"], state: "derived" })
     ]),
     createElement("div", { className: "window-bar" }, [
       createElement("div", { className: "window-seg window-seg--train" }, [
-        createElement("span", { textContent: "EĞİTİM (18 gün)" }),
+        createElement("span", { textContent: "ESKİ (18 gün öğrenme)" }),
         createElement("span", { textContent: result ? formatInteger(result.train_count) : "—" })
       ]),
       createElement("div", { className: "window-seg window-seg--val" }, [
-        createElement("span", { textContent: "DOĞRULAMA (5 gün)" }),
+        createElement("span", { textContent: "AYAR (5 gün deneme)" }),
         createElement("span", { textContent: result ? formatInteger(result.validation_count) : "—" })
       ]),
       createElement("div", { className: "window-seg window-seg--test" }, [
-        createElement("span", { textContent: "TEST (5 gün)" }),
+        createElement("span", { textContent: "YENİ (5 gün sınav)" }),
         createElement("span", { textContent: result ? formatInteger(result.test_count) : "—" })
       ])
     ])
@@ -333,26 +340,28 @@ export async function mount(container, state) {
 
   const comparisonRows = [];
   if (originRecord?.result) {
+    const om = Math.exp(originRecord.result.test_ig).toFixed(1).replace(".", ",");
     comparisonRows.push({
-      label: `Güncellemeler dahil (${originRecord.weights === "group" ? "Küme eşit" : "Kayıt eşit"})`,
+      label: `Normal test (${originRecord.weights === "group" ? "Her grup eşit" : "Her deprem eşit"})`,
       value: originRecord.result.test_ig,
-      displayValue: `${formatSigned(originRecord.result.test_ig, 4)} nats/olay`,
+      displayValue: `${om}× daha iyi`,
       color: "#76DBD4"
     });
   }
   if (filteredRecord?.result) {
+    const fm = Math.exp(filteredRecord.result.test_ig).toFixed(1).replace(".", ",");
     comparisonRows.push({
-      label: `Güncellemeler hariç (${filteredRecord.weights === "group" ? "Küme eşit" : "Kayıt eşit"})`,
+      label: `Temiz test (${filteredRecord.weights === "group" ? "Her grup eşit" : "Her deprem eşit"})`,
       value: filteredRecord.result.test_ig,
-      displayValue: `${formatSigned(filteredRecord.result.test_ig, 4)} nats/olay`,
+      displayValue: `${fm}× daha iyi`,
       color: "#FFB76C"
     });
   }
   if (comparisonRows.length) {
     comparisonRows.push({
-      label: "Tekdüze referans (1 / 4π)",
+      label: "Rastgele tahmin (yazı-tura)",
       value: 0,
-      displayValue: "0,0000 nats/olay",
+      displayValue: "1,0×",
       color: "#82978D"
     });
   }
@@ -381,6 +390,12 @@ export async function mount(container, state) {
       ? "Duyarlılık analizini çalıştır (güncellenenler hariç)"
       : "Duyarlılık analizini yeniden çalıştır";
 
+  const origMult = origVal !== null ? `${Math.exp(origVal).toFixed(1).replace(".", ",")}×` : "—";
+  const filtMult = filtVal !== null ? `${Math.exp(filtVal).toFixed(1).replace(".", ",")}×` : "—";
+  const multDiff = origVal !== null && filtVal !== null
+    ? `${(Math.exp(filtVal) - Math.exp(origVal) >= 0 ? "+" : "−")}${Math.abs(Math.exp(filtVal) - Math.exp(origVal)).toFixed(1).replace(".", ",")}×`
+    : "—";
+
   const revisionPanel = createElement("section", { className: "panel stack" }, [
     createElement("div", { className: "row-between" }, [
       createElement("span", { className: "panel-label", textContent: TR.orbit.revisionTitle }),
@@ -389,36 +404,36 @@ export async function mount(container, state) {
     createElement("p", { className: "section-subtitle", textContent: TR.orbit.revisionBody }),
     createElement("div", { className: "delta-compare" }, [
       createElement("div", { className: "delta-cell" }, [
-        createElement("span", { className: "delta-label", textContent: "Güncellemeler dahil (origin)" }),
+        createElement("span", { className: "delta-label", textContent: "Normal test (tüm kayıtlar)" }),
         createElement("span", {
           className: "delta-value",
-          textContent: origVal !== null ? `${formatSigned(origVal, 4)} nats` : "—"
+          textContent: origMult
         }),
         createElement("span", {
           className: "delta-meta",
           textContent: originRecord?.result
-            ? `Eğitim: ${formatInteger(originRecord.result.final_train_count)} kayıt`
-            : "Henüz çalıştırılmadı"
+            ? `${formatInteger(originRecord.result.final_train_count)} eski depremle`
+            : "Henüz çalışmadı"
         })
       ]),
       createElement("div", { className: "delta-cell" }, [
-        createElement("span", { className: "delta-label", textContent: "Güncellemeler hariç (filtered)" }),
+        createElement("span", { className: "delta-label", textContent: "Temiz test (düzeltilenler hariç)" }),
         createElement("span", {
           className: "delta-value",
-          textContent: filtVal !== null ? `${formatSigned(filtVal, 4)} nats` : "—"
+          textContent: filtMult
         }),
         createElement("span", {
           className: "delta-meta",
           textContent: filteredRecord?.result
-            ? `Eğitim: ${formatInteger(filteredRecord.result.final_train_count)} kayıt`
-            : "Henüz çalıştırılmadı"
+            ? `${formatInteger(filteredRecord.result.final_train_count)} eski depremle`
+            : "Henüz çalışmadı"
         })
       ]),
       createElement("div", { className: "delta-cell" }, [
-        createElement("span", { className: "delta-label", textContent: "Ölçülen fark (Δ)" }),
+        createElement("span", { className: "delta-label", textContent: "Fark" }),
         createElement("span", {
           className: `delta-value${deltaVal !== null ? " delta-value--accent" : ""}`,
-          textContent: deltaVal !== null ? `${formatSigned(deltaVal, 4)} nats` : "—"
+          textContent: multDiff
         }),
         createElement("span", {
           className: "delta-meta",
@@ -433,7 +448,7 @@ export async function mount(container, state) {
         type: "button",
         className: "btn btn-sm",
         disabled: orbit.status === "running",
-        textContent: revisionActionLabel,
+        textContent: missingReplay === "revision_filtered" ? "Temiz testi çalıştır →" : "Karşılaştırmayı yenile",
         onClick: () => executeOrbit(container, {
           ...getState().orbit.config,
           replay: missingReplay || "revision_filtered"
@@ -443,9 +458,9 @@ export async function mount(container, state) {
   ]);
 
   const matrixAccordion = createAccordion({
-    title: "Doğrulama matrisi (κ × α parametre taraması)",
-    subtitle: "22 aday modelin başarı puanı",
-    meta: result?.selected ? `En iyi: κ=${result.selected.kappa}, α=${result.selected.alpha.toFixed(2)}` : null,
+    title: "Teknik detay: 22 farklı ayar denemesi",
+    subtitle: "İsteğe bağlı — meraklısı için",
+    meta: result?.selected ? `En iyi ayar seçildi` : null,
     content: matrix,
     open: false
   });
@@ -485,8 +500,7 @@ export async function mount(container, state) {
       }
       const chips = [];
       if (!hasCountries) chips.push(TR.common.missingBasemap);
-      if (!result && !shouldAutoRun) chips.push("Yoğunluk için modeli çalıştırın");
-      if (orbit.status === "running" || shouldAutoRun) chips.push(TR.common.calculating);
+      if (!result && (orbit.status === "running" || shouldAutoRun)) chips.push(TR.common.calculating);
       mapInstance.setStatusChips(chips);
     }
   });
