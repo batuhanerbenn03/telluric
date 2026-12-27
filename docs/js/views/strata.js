@@ -59,10 +59,10 @@ function buildStrataVerdict(result, status, experimentId, cfg) {
 
   if (status === "running") {
     return createVerdictBand({
-      eyebrow: "SOMUT ÇIKTI · STRATA",
+      eyebrow: "SONUÇ · STRATA",
       accentVar: "--observed",
-      headline: "Mekânsal-zamansal kümeler hesaplanıyor…",
-      subline: `Seçili komşuluk: ${cfg.eps_km} km, ${cfg.eps_hours} saat, en az ${cfg.min_samples} kayıt.`,
+      headline: "Depremler gruplanıyor…",
+      subline: `Kural: ${cfg.eps_km} km ve ${cfg.eps_hours} saat içinde en az ${cfg.min_samples} deprem.`,
       loading: true,
       provenance: prov
     });
@@ -70,10 +70,10 @@ function buildStrataVerdict(result, status, experimentId, cfg) {
 
   if (!result) {
     return createVerdictBand({
-      eyebrow: "SOMUT ÇIKTI · STRATA",
+      eyebrow: "SONUÇ · STRATA",
       accentVar: "--observed",
-      headline: "Kümeleme sonucu hazır değil.",
-      subline: "Parametreleri seçip “Analiz et” düğmesine basarak gerçek katalog üzerinde kümeleri hesaplayabilirsiniz.",
+      headline: "Gruplama henüz çalışmadı.",
+      subline: "Sıkı / Dengeli / Geniş düğmelerinden birine bas veya kaydırıcıyı oynat; harita anında renklensin.",
       loading: true,
       provenance: prov
     });
@@ -85,9 +85,9 @@ function buildStrataVerdict(result, status, experimentId, cfg) {
 
   let headline;
   if (top) {
-    headline = `${formatInteger(total)} deprem incelendi: ${formatInteger(result.cluster_count)} ana küme bulundu. En büyük küme ${top.cluster_id} (${formatInteger(top.count)} kayıt, en büyük ${formatMagnitude(top.max_mag)}, ${formatNumber(top.duration_hours, 1)} saat).`;
+    headline = `${formatInteger(total)} gerçek deprem incelendi → ${formatInteger(result.cluster_count)} renkli grup bulundu! En kalabalığı ${top.cluster_id}: ${formatInteger(top.count)} deprem (en büyüğü ${formatMagnitude(top.max_mag)}).`;
   } else {
-    headline = `${formatInteger(total)} deprem incelendi: seçili eşiklerde (${cfg.eps_km} km / ${cfg.eps_hours} saat / ≥${cfg.min_samples} kayıt) yoğun küme oluşmadı.`;
+    headline = `${formatInteger(total)} gerçek deprem incelendi → bu sıkı kuralla (${cfg.eps_km} km / ${cfg.eps_hours} saat / ≥${cfg.min_samples} deprem) grup oluşmadı. “Geniş” düğmesine basıp dene!`;
   }
 
   return createVerdictBand({

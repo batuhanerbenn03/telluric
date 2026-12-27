@@ -119,20 +119,20 @@ export async function mount(container, state) {
       createElement("h1", { className: "view-title", textContent: TR.observatory.title }),
       createElement("p", {
         className: "view-lead",
-        textContent: "Son bir ayın gerçek USGS deprem verilerini sade üç adımda inceleyin: kümeleri bulun, modeli sınayın ve sınırlı bütçeyle gözlem noktalarını planlayın."
+        textContent: TR.observatory.lead
       })
     ]),
     createElement("div", { className: "row" }, [
-      createElement("button", {
-        type: "button",
-        className: "btn btn-primary",
-        textContent: "Rehberi başlat",
-        onClick: () => startTutorial()
-      }),
       createElement("a", {
         href: "#/strata",
+        className: "btn btn-primary",
+        textContent: "1. Hemen dene: Grupla →"
+      }),
+      createElement("button", {
+        type: "button",
         className: "btn",
-        textContent: "01 STRATA'ya geç"
+        textContent: "1 dakikalık tur",
+        onClick: () => startTutorial()
       })
     ])
   ]);
@@ -141,24 +141,24 @@ export async function mount(container, state) {
   const journeySteps = [
     {
       href: "#/strata",
-      code: "01 · STRATA",
-      title: "Kümeleri bul",
-      desc: "Birbirine yakın ve aynı dönemdeki depremleri otomatik gruplar.",
-      meta: "Mekânsal-zamansal kümeleme"
+      code: "ADIM 1 · STRATA",
+      title: "Yakın depremleri grupla",
+      desc: "Tıkla: yakın yer ve zamanda olan depremler aynı renge boyanır.",
+      meta: "Renkleri değiştirip gör →"
     },
     {
       href: "#/orbit",
-      code: "02 · ORBIT",
-      title: "Modeli sına",
-      desc: "Geçmiş verinin son 5 günün depremlerini ne kadar açıkladığını ölçer.",
-      meta: "Bilgi kazancı doğrulaması"
+      code: "ADIM 2 · ORBIT",
+      title: "Geçmişle geleceği test et",
+      desc: "Tıkla: eski verinin yeni depremleri kaç kat iyi bulduğunu gör.",
+      meta: "Sonucu test et →"
     },
     {
       href: "#/aperture",
-      code: "03 · APERTURE",
-      title: "Sensör planla",
-      desc: "Sınırlı bütçeyle en geniş alanı kapsayan gözlem noktalarını seçer.",
-      meta: "Açgözlü kapsama optimizasyonu"
+      code: "ADIM 3 · APERTURE",
+      title: "8 sensörü yerleştir",
+      desc: "Tıkla: sensör halkaları haritada en verimli yerlere yerleşsin.",
+      meta: "Halkaları yerleştir →"
     }
   ];
 

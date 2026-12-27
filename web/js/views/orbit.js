@@ -46,10 +46,10 @@ function buildOrbitVerdict(result, status, experimentId, cfg) {
 
   if (status === "running") {
     return createVerdictBand({
-      eyebrow: "SOMUT ÇIKTI · ORBIT",
+      eyebrow: "SONUÇ · ORBIT",
       accentVar: "--model",
-      headline: "Küresel olasılık yoğunluğu eğitiliyor ve ayrılmış test kümesinde ölçülüyor…",
-      subline: "Eğitim, doğrulama (κ × α seçimi) ve test pencereleri birbirinden ayrı tutulur.",
+      headline: "Eski depremlerle harita hazırlanıyor ve yenileriyle test ediliyor…",
+      subline: "Eski ve yeni veriler birbirine hiç karışmaz.",
       loading: true,
       provenance: prov
     });
@@ -57,10 +57,10 @@ function buildOrbitVerdict(result, status, experimentId, cfg) {
 
   if (!result) {
     return createVerdictBand({
-      eyebrow: "SOMUT ÇIKTI · ORBIT",
+      eyebrow: "SONUÇ · ORBIT",
       accentVar: "--model",
-      headline: "Model henüz çalıştırılmadı.",
-      subline: "Tekdüze küresel tahmine göre bilgi kazancını görmek için modeli çalıştırın.",
+      headline: "Test henüz çalışmadı.",
+      subline: "Sağdaki düğmelerden birine tıkla; modelin yeni depremleri kaç kat iyi yakaladığını hemen gör.",
       loading: true,
       provenance: prov
     });
@@ -69,19 +69,19 @@ function buildOrbitVerdict(result, status, experimentId, cfg) {
   const igStr = formatSigned(result.test_ig, 2);
   const multiplier = Math.exp(result.test_ig);
   const multStr = Number.isFinite(multiplier) ? `${multiplier.toFixed(1).replace(".", ",")}×` : "—";
-  const relation = result.test_ig > 0 ? "daha isabetli" : result.test_ig < 0 ? "daha zayıf" : "aynı düzeyde";
-  const weightLabel = cfg.weights === "group" ? "Küme dengeli" : "Kayıt eşit";
+  const relation = result.test_ig > 0 ? "daha iyi" : result.test_ig < 0 ? "daha zayıf" : "aynı düzeyde";
+  const weightLabel = cfg.weights === "group" ? "Her grup eşit" : "Her deprem eşit";
   const replayLabel = result.replay === "revision_filtered" ? "düzeltilenler hariç" : "tüm kayıtlar";
 
   return createVerdictBand({
-    eyebrow: "SOMUT ÇIKTI · ORBIT",
+    eyebrow: "SONUÇ · ORBIT",
     accentVar: "--model",
-    headline: `Model hiç görmediği son 5 günün ${formatInteger(result.test_count)} depremini rastgele tahmine göre yaklaşık ${multStr} ${relation} açıkladı.`,
-    subline: "1,0× = kör tahmin; sayı ne kadar büyükse yoğunluk haritası yeni depremleri o kadar iyi yakalar. Bu bir deprem tahmini değildir.",
+    headline: `Süper! Model hiç görmediği son 5 günün ${formatInteger(result.test_count)} depremini rastgele tahmine göre ${multStr} ${relation} buldu!`,
+    subline: "1,0× = yazı-tura gibi kör tahmin. Sayı büyüdükçe harita daha başarılı demektir. (Deprem tahmini değildir.)",
     primaryValue: multStr,
-    primaryUnit: "daha isabetli",
-    primaryLabel: "Kör tahmine göre kazanç",
-    secondaryMetric: `${igStr} nats/olay · Doğrulama: ${formatSigned(result.selected?.validation_ig, 2)} · ${weightLabel} · ${replayLabel}`,
+    primaryUnit: "daha iyi",
+    primaryLabel: "Rastgeleye göre",
+    secondaryMetric: `${weightLabel} · ${replayLabel} · ${igStr} nats/olay`,
     experimentId,
     provenance: prov
   });

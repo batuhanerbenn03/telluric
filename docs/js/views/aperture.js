@@ -37,10 +37,10 @@ function buildApertureVerdict(result, status, experimentId, cfg) {
 
   if (status === "running") {
     return createVerdictBand({
-      eyebrow: "SOMUT ÇIKTI · APERTURE",
+      eyebrow: "SONUÇ · APERTURE",
       accentVar: "--scenario",
-      headline: `${formatInteger(cfg.budget)} gözlem penceresi için en yüksek kapsama aranıyor…`,
-      subline: `Pencere yarıçapı: ${cfg.radius_km} km. Eğitim hedefi üzerinde açgözlü maksimum kapsama uygulanır.`,
+      headline: `${formatInteger(cfg.budget)} sensör için en iyi yerler aranıyor…`,
+      subline: `Her sensör ${cfg.radius_km} km çevresini görüyor.`,
       loading: true,
       provenance: prov
     });
@@ -48,10 +48,10 @@ function buildApertureVerdict(result, status, experimentId, cfg) {
 
   if (!result) {
     return createVerdictBand({
-      eyebrow: "SOMUT ÇIKTI · APERTURE",
+      eyebrow: "SONUÇ · APERTURE",
       accentVar: "--scenario",
-      headline: "Gözlem planı henüz hesaplanmadı.",
-      subline: "Sınırlı bütçeyle en geniş kapsamayı bulmak için “Optimize et” düğmesine basın.",
+      headline: "Sensör planı henüz hazır değil.",
+      subline: "Sensör sayısını veya menzili değiştir; yeşil halkalar haritada anında yerleşsin.",
       loading: true,
       provenance: prov
     });
@@ -61,16 +61,16 @@ function buildApertureVerdict(result, status, experimentId, cfg) {
   const b = result.baseline;
   const used = g.selected?.length ?? result.budget;
 
-  const headline = `${formatInteger(used)} pencereyle testteki yeni depremlerin ${formatPercent(g.test_fraction, 1)}’i (${formatInteger(g.test_covered)}/${formatInteger(g.test_total)}) yakalandı. Sadece yoğunluğa bakan yöntem ${formatPercent(b.test_fraction, 1)} (${formatInteger(b.test_covered)}/${formatInteger(b.test_total)}) yakaladı.`;
+  const headline = `Harika! ${formatInteger(used)} sensörle ${formatInteger(g.test_total)} yeni depremden ${formatInteger(g.test_covered)} tanesi yakalandı (${formatPercent(g.test_fraction, 1)}). Basit yöntem ise ${formatInteger(b.test_covered)} yakaladı (${formatPercent(b.test_fraction, 1)}).`;
 
   return createVerdictBand({
-    eyebrow: "SOMUT ÇIKTI · APERTURE",
+    eyebrow: "SONUÇ · APERTURE",
     accentVar: "--scenario",
     headline,
-    subline: `Eğitim kümesinde açgözlü yöntem ${formatPercent(g.training_fraction, 1)} (${formatInteger(g.training_covered)}/${formatInteger(g.training_total)}), yoğunluk kıyaslaması ${formatPercent(b.training_fraction, 1)} (${formatInteger(b.training_covered)}/${formatInteger(b.training_total)}) kapsadı. Pencereler varsayımsal planlama alanlarıdır.`,
+    subline: `Eski depremlerde akıllı yerleşim ${formatInteger(g.training_covered)}/${formatInteger(g.training_total)} (${formatPercent(g.training_fraction, 1)}), basit yöntem ${formatInteger(b.training_covered)}/${formatInteger(b.training_total)} (${formatPercent(b.training_fraction, 1)}) kapsadı. Sağdaki “Basit yoğunluk / Akıllı kapsama” düğmesine basıp haritadaki farkı gör!`,
     primaryValue: formatPercent(g.test_fraction, 1),
-    primaryLabel: "Test kapsamı",
-    secondaryMetric: `${formatInteger(g.test_covered)} / ${formatInteger(g.test_total)} yeni kayıt`,
+    primaryLabel: "Yakalanan yeni",
+    secondaryMetric: `${formatInteger(g.test_covered)} / ${formatInteger(g.test_total)} deprem`,
     experimentId,
     provenance: prov
   });
