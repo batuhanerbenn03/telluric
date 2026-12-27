@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Generated runtime data (keep directory marker)
+data/provenance_manifest.json
+data/verified/
+data/evidence/
+data/staging/
+data/experiments/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+
+# Secrets
+.env
+.env.*
+
+# Superseded marketing drafts / intermediate renders (keep final assets & linkedin-paylasim-paketi)
+marketing/v2/
+marketing/v3/
+marketing/v4/
+marketing/v5/
+marketing/v6/
+marketing/telluric_linkedin_*.mp4
+marketing/telluric_voiceover_tr.mp3
+marketing/v3_slide_*.png
+marketing/series/telluric_series_02_optimizasyon_sevval.mp4
+marketing/series/*/
+marketing/series/*.mp3
+marketing/series/*.wav

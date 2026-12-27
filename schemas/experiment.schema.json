@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TelluricExperimentRecord",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "snapshot_id",
+    "engine",
+    "engine_version",
+    "created_utc",
+    "source_hashes",
+    "parameters",
+    "input_event_ids",
+    "parent_experiment_ids",
+    "result"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$"
+    },
+    "engine": {
+      "enum": ["strata", "orbit", "aperture"]
+    },
+    "engine_version": { "const": "1.0.0" },
+    "created_utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "source_hashes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "input_event_ids": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "parent_experiment_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "result": {
+      "type": "object"
+    }
+  }
+}

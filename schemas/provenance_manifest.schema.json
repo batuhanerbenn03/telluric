@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TelluricProvenanceManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "snapshot_id",
+    "created_utc",
+    "previous_snapshot_id",
+    "sources"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$"
+    },
+    "created_utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "previous_snapshot_id": {
+      "type": ["string", "null"]
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "title",
+        "publisher",
+        "exact_url_or_api_query",
+        "license",
+        "response_format",
+        "verification_method",
+        "used_in_modules",
+        "exact_scientific_or_factual_claim",
+        "status",
+        "http_status",
+        "retrieved_utc",
+        "checked_utc",
+        "sha256",
+        "bytes",
+        "record_count",
+        "local_path",
+        "evidence_path",
+        "generated_ms",
+        "assertions",
+        "error"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^SRC-[0-9]{2}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exact_url_or_api_query": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "license": {
+          "type": "string"
+        },
+        "response_format": {
+          "enum": [
+            "json",
+            "geojson",
+            "csv",
+            "html",
+            "pdf",
+            "text"
+          ]
+        },
+        "verification_method": {
+          "type": "string"
+        },
+        "used_in_modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "exact_scientific_or_factual_claim": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "failed",
+            "pending",
+            "cached"
+          ]
+        },
+        "http_status": {
+          "type": ["integer", "null"],
+          "minimum": 100,
+          "maximum": 599
+        },
+        "retrieved_utc": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "checked_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bytes": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "record_count": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "local_path": {
+          "type": ["string", "null"],
+          "pattern": "^verified/"
+        },
+        "evidence_path": {
+          "type": ["string", "null"],
+          "pattern": "^evidence/"
+        },
+        "generated_ms": {
+          "type": ["integer", "null"]
+        },
+        "assertions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "passed"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "error": {
+          "type": ["string", "null"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": ["verified", "cached"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "http_status": {
+                "const": 200
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "retrieved_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "assertions": {
+                "minItems": 1,
+                "items": {
+                  "properties": {
+                    "passed": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
