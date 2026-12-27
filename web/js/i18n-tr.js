@@ -61,21 +61,21 @@ export const TR = {
     insufficientData: "Bilimsel değerlendirme için yeterli gözlem yok."
   },
   observatory: {
-    eyebrow: "KÜRESEL GÖZLEMEVİ",
-    title: "Gerçek deprem verisiyle açık bilim laboratuvarı.",
-    lead: "Son bir ayın gerçek dünya depremlerini canlı incele: hangilerinin aynı aileden olduğunu bul, geçmiş verinin yenilerini ne kadar açıkladığını ölç ve sınırlı sensör bütçesini en verimli noktalara dağıt.",
+    eyebrow: "KÜRESEL GÖZLEMEVİ · 488 GERÇEK DEPREM",
+    title: "Sınırlı bütçeyle en çok depremi nerede yakalarız?",
+    lead: "Deprem tahmini yapmaz. Gerçek USGS verisinden benzer depremleri gruplar (STRATA), geçmişin yenileri ne kadar açıkladığını ölçer (ORBIT) ve 8 sensörü en verimli noktalara koyar (APERTURE).",
     kpis: {
-      count: "Kayıtlı deprem",
-      maxMag: "En büyük büyüklük",
-      nearestIzmir: "İzmir’e en yakın kayıt",
-      dataTime: "Veri zamanı"
+      count: "Gerçek deprem kaydı",
+      maxMag: "En büyük şiddet",
+      nearestIzmir: "İzmir’e en yakın",
+      dataTime: "Son veri zamanı"
     },
     selectedEvent: "SEÇİLİ KAYIT",
-    noEventSelected: "Ayrıntılarını görmek için haritadan bir kayıt seçin.",
-    latestEvent: "SON KAYIT",
+    noEventSelected: "Detay görmek için haritadan herhangi bir noktaya tıkla.",
+    latestEvent: "SON DEPREM",
     izmirFocus: "İZMİR REFERANS NOKTASI",
-    timelineTitle: "ZAMAN ÇİZELGESİ",
-    timelineHint: "Günlük UTC deprem sayısı. Kayıtları filtrelemek için bir çubuğa veya aralığa tıklayın."
+    timelineTitle: "GÜNLÜK DEPREM SAYISI",
+    timelineHint: "Günlük UTC deprem sayısı. Sadece o günü görmek için bir çubuğa tıkla."
   },
   journey: [
     {
@@ -83,24 +83,24 @@ export const TR = {
       key: "strata",
       route: "#/strata",
       title: "STRATA",
-      question: "Hangi depremler aynı aileden?",
-      summary: "Birbirine yakın zamanda ve mesafede gerçekleşen depremleri gruplayarak sismik kümeleri görünür kılar."
+      question: "Aynı aileden depremler hangileri?",
+      summary: "Birbirine hem mesafe hem zaman olarak yakın depremleri renkli gruplara ayırır."
     },
     {
       code: "02",
       key: "orbit",
       route: "#/orbit",
       title: "ORBIT",
-      question: "Geçmiş veri yenilerini ne kadar açıklıyor?",
-      summary: "Önceki günlerin haritasını oluşturur ve hiç görmediği sonraki depremler üzerinde ne kadar isabetli olduğunu dürüstçe ölçer."
+      question: "Geçmiş veri yenilerini açıklıyor mu?",
+      summary: "Önceki günlerden harita çıkarır, hiç görmediği yeni depremlerde kaç kat isabetli olduğunu ölçer."
     },
     {
       code: "03",
       key: "aperture",
       route: "#/aperture",
       title: "APERTURE",
-      question: "Sınırlı sensörü nereye koymalıyız?",
-      summary: "Az sayıda gözlem penceresiyle en geniş ve en anlamlı deprem bilgisini yakalayacak yerleşim planını çıkarır."
+      question: "8 sensörü nereye koymalıyım?",
+      summary: "Sensörleri aynı yere yığmak yerine en çok depremi yakalayacak noktalara dağıtır."
     }
   ],
   faq: [
@@ -188,81 +188,81 @@ export const TR = {
     ]
   },
   strata: {
-    eyebrow: "01 / STRATA",
-    title: "Depremler nerede ve ne zaman kümeleniyor?",
-    lead: "Mekânsal ve zamansal komşulukları değiştirerek katalogdaki örüntüleri keşfet.",
-    warning: "Bu kümeler yalnızca seçtiğin mesafe ve zaman aralığına göre yapılan matematiksel gruplamalardır. Her kümenin fiziksel bir artçı deprem dizisi olduğu söylenemez.",
-    settingsTitle: "DENEY AYARLARI",
+    eyebrow: "01 / STRATA · GRUPLAMA",
+    title: "Birbirine yakın depremler nerede toplanıyor?",
+    lead: "Aşağıdaki kaydırıcılarla 'ne kadar yakın?' kuralını değiştir, kümelerin haritada anında nasıl değiştiğini gör.",
+    warning: "Bu gruplar sadece seçtiğin mesafe ve saat aralığına göre yapılan matematiksel kümelerdir; her grubun fiziksel artçı dizisi olduğu garanti edilmez.",
+    settingsTitle: "GRUPLAMA AYARLARI",
     scenarios: [
-      { id: "narrow", label: "Dar komşuluk", eps_km: 50, eps_hours: 24, min_samples: 4 },
+      { id: "narrow", label: "Sıkı (yakın)", eps_km: 50, eps_hours: 24, min_samples: 4 },
       { id: "balanced", label: "Dengeli", eps_km: 100, eps_hours: 48, min_samples: 4 },
-      { id: "wide", label: "Geniş komşuluk", eps_km: 200, eps_hours: 96, min_samples: 4 },
-      { id: "custom", label: "Özel deney", eps_km: null, eps_hours: null, min_samples: null }
+      { id: "wide", label: "Geniş (uzak)", eps_km: 200, eps_hours: 96, min_samples: 4 },
+      { id: "custom", label: "Özel", eps_km: null, eps_hours: null, min_samples: null }
     ],
     labels: {
-      epsKm: "Mekânsal komşuluk",
-      epsHours: "Zamansal komşuluk",
-      minSamples: "Minimum gözlem",
-      minMag: "Minimum büyüklük",
-      showNoise: "Küme dışı kayıtlar",
-      showReps: "Temsilci kayıtlar",
-      displayMode: "Gösterim",
-      modeClusters: "Kümeler",
-      modeEvents: "Kayıtlar"
+      epsKm: "Mesafe sınırı (km)",
+      epsHours: "Zaman sınırı (saat)",
+      minSamples: "En az kaç deprem?",
+      minMag: "En küçük şiddet",
+      showNoise: "Tekil (grupsuz) noktalar",
+      showReps: "Merkez noktalar",
+      displayMode: "Görünüm",
+      modeClusters: "Gruplar",
+      modeEvents: "Tek tek"
     },
     kpis: {
-      clusters: "Küme sayısı",
-      core: "Çekirdek",
-      border: "Sınır",
-      noise: "Küme dışı"
+      clusters: "Bulunan grup",
+      core: "Ana üye",
+      border: "Kenar üye",
+      noise: "Tekil kalan"
     },
-    sizeChartTitle: "Küme büyüklükleri",
-    tableTitle: "Küme ayrıntıları"
+    sizeChartTitle: "Grup büyüklükleri",
+    tableTitle: "Grup ayrıntıları"
   },
   orbit: {
-    eyebrow: "02 / ORBIT",
-    title: "Geçmiş kayıtlar yeni konumları ne kadar açıklıyor?",
-    lead: "Küre üzerinde bir olasılık yoğunluğu öğren ve modeli ayrılmış kayıtlarla değerlendir.",
-    mapLabel: "Göreli mekânsal yoğunluk",
-    densityLegendLabel: "Tekdüze dağılıma göre log yoğunluk",
-    controlsTitle: "MODEL",
-    weightsLabel: "Ağırlıklandırma",
-    weightEvent: "Her kayıt eşit",
-    weightGroup: "Her küme eşit",
-    replayLabel: "Katalog sürümü",
-    replayOrigin: "Olay zamanına göre",
-    replayFiltered: "Sonradan güncellenenleri hariç tut",
-    densityLayerLabel: "Yoğunluk katmanı",
-    testEventsLabel: "Test kayıtları",
-    matrixTitle: "Doğrulama matrisi (κ × α)",
-    resultsTitle: "Test sonuçları",
-    revisionTitle: "KATALOG GÜNCELLEMELERİ",
-    revisionBody: "Eğitim dönemine ait bazı kayıtlar test dönemi başladıktan sonra güncellenmiştir.",
-    revisionUpdated: "Sonradan güncellenen kayıtlar",
-    revisionTotal: "Eğitim kayıtları",
-    explanation: "Bilgi kazancının sıfırdan büyük olması, modelin hiç görmediği test depremlerini rastgele (her yere eşit) bir haritadan daha iyi açıkladığını gösterir.",
-    explanationCaveat: "Bu sonuç bir deprem tahmini değildir."
+    eyebrow: "02 / ORBIT · MODEL TESTİ",
+    title: "Geçmiş depremler, yenilerini kaç kat iyi yakalıyor?",
+    lead: "Eski kayıtlardan bir olasılık haritası çıkarır, hiç görmediği yeni depremlerle dürüstçe test eder.",
+    mapLabel: "Tahmini yoğunluk haritası",
+    densityLegendLabel: "Rastgele tahmine göre yoğunluk (log)",
+    controlsTitle: "TEST AYARLARI",
+    weightsLabel: "Nasıl saysın?",
+    weightEvent: "Her deprem eşit",
+    weightGroup: "Her grup eşit",
+    replayLabel: "Veri temizliği",
+    replayOrigin: "Tüm kayıtlar",
+    replayFiltered: "Sonradan düzeltilenleri çıkar",
+    densityLayerLabel: "Haritada yoğunluk",
+    testEventsLabel: "Yeni test depremleri",
+    matrixTitle: "Ayar deneme tablosu (κ × α)",
+    resultsTitle: "Test sonucu",
+    revisionTitle: "VERİ YANLILIĞI UYARISI",
+    revisionBody: "Eski dönemdeki bazı kayıtlar, test dönemi başladıktan sonra güncellenmiştir. İkinci seçeneğe tıklayıp farkı görebilirsin.",
+    revisionUpdated: "Sonradan düzeltilen",
+    revisionTotal: "Eski (eğitim) kayıt",
+    explanation: "Sıfırın üstündeki her değer, modelin hiç görmediği yeni depremlerde rastgele tahminden daha isabetli olduğunu gösterir.",
+    explanationCaveat: "Deprem tahmini değildir; geçmiş verinin açıklayıcılık testidir."
   },
   aperture: {
-    eyebrow: "03 / APERTURE",
-    title: "Sınırlı gözlem bütçesiyle ne kadar alanı kapsayabilirsin?",
-    lead: "Gözlem pencerelerini seç, örtüşmeyi incele ve sonuçları geçmiş kayıtlar üzerinde karşılaştır.",
-    warning: "Buradaki gözlem pencereleri yalnızca planlama ve karşılaştırma için çizilen örnek alanlardır. Gerçek uydu yörüngesi veya görev takvimi hesaplanmaz.",
-    controlsTitle: "GÖZLEM BÜTÇESİ",
-    radiusLabel: "Yarıçap",
-    targetModeLabel: "Hedef temsili",
-    targetEvent: "Olay",
-    targetGroup: "Grup",
-    strategyLabel: "Strateji",
-    strategyCoverage: "Kapsama",
-    strategyDensity: "Yoğunluk",
-    showWindows: "Seçili pencereler",
-    showTrain: "Geçmiş kayıtlar",
-    showTest: "Test kayıtları",
-    marginalTitle: "EK KAPSAMA",
-    comparisonTitle: "STRATEJİ KARŞILAŞTIRMASI",
-    tableTitle: "SEÇİLEN GÖZLEM PENCERELERİ",
-    inSampleDisclosure: "Yoğunluk tabanlı kıyaslama yöntemi aynı eğitim kataloğu üzerinde hesaplanır (örneklem içi)."
+    eyebrow: "03 / APERTURE · SENSÖR PLANI",
+    title: "Elimde 8 sensör olsa nereye koyarım?",
+    lead: "Akıllı yerleşim tüm sensörleri tek noktaya yığmaz; en çok yeni depremi yakalayacak yerleri seçer.",
+    warning: "Buradaki halkalar gerçek uydu yörüngesi değil; bütçeyi karşılaştırmak için çizilen planlama alanlarıdır.",
+    controlsTitle: "SENSÖR BÜTÇESİ",
+    radiusLabel: "Sensör menzili (km)",
+    targetModeLabel: "Neyi hedeflesin?",
+    targetEvent: "Tekil deprem",
+    targetGroup: "Deprem grubu",
+    strategyLabel: "Yerleşim yöntemi",
+    strategyCoverage: "Akıllı kapsama",
+    strategyDensity: "Basit yoğunluk",
+    showWindows: "Sensör halkaları",
+    showTrain: "Eski depremler",
+    showTest: "Yeni (test) depremler",
+    marginalTitle: "HER SENSÖRÜN KATKISI",
+    comparisonTitle: "AKILLI vs. BASİT KARŞILAŞTIRMA",
+    tableTitle: "SEÇİLEN SENSÖR NOKTALARI",
+    inSampleDisclosure: "Basit yoğunluk yöntemi yalnızca eski veriyle kıyaslama amaçlı hesaplanır."
   },
   experiments: {
     eyebrow: "DENEY ARŞİVİ",
