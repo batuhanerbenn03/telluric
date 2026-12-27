@@ -1,0 +1,199 @@
+:root {
+  color-scheme: dark;
+
+  /* Carbon surfaces */
+  --bg: #090F0E;
+  --surface-0: #0D1513;
+  --surface-1: #111C19;
+  --surface-2: #16221F;
+  --surface-3: #1B2A26;
+  --surface-hover: #20332D;
+  --surface-selected: #253C30;
+  --surface-overlay: rgb(5 10 9 / 76%);
+
+  /* Borders */
+  --border-soft: #253630;
+  --border: #354A41;
+  --border-strong: #71867C;
+  --border-focus: #B4F797;
+
+  /* Typography */
+  --text: #F3F6EE;
+  --text-secondary: #B6C3BC;
+  --text-muted: #93A69D;
+  --text-on-accent: #102414;
+
+  /* Brand */
+  --accent: #B4F797;
+  --accent-hover: #C8FFB2;
+  --accent-pressed: #97D97D;
+  --accent-soft: rgb(180 247 151 / 12%);
+
+  /* Scientific colors */
+  --observed: #B4F797;
+  --model: #76DBD4;
+  --scenario: #FFB76C;
+  --held-out: #F5E7B0;
+
+  /* Status */
+  --success: #B4F797;
+  --warning: #FFB76C;
+  --error: #FF9391;
+  --info: #76DBD4;
+  --inactive: #93A69D;
+
+  /* Geography */
+  --ocean: #0B1413;
+  --land: #1B2E29;
+  --country-line: #3B544A;
+  --graticule: rgb(147 166 157 / 15%);
+  --map-label: #B6C3BC;
+  --map-selection: #FFB76C;
+
+  /* Cluster categorical palette */
+  --cluster-1: #A8F58B;
+  --cluster-2: #70DCD5;
+  --cluster-3: #FFD080;
+  --cluster-4: #F6A4B9;
+  --cluster-5: #A7C8FF;
+  --cluster-6: #E2B5FF;
+  --cluster-noise: #82978D;
+
+  /* Relative density */
+  --density-0: #112221;
+  --density-1: #19403A;
+  --density-2: #22635A;
+  --density-3: #318B79;
+  --density-4: #66BB8D;
+  --density-5: #B4F797;
+  --density-6: #F0F8B2;
+
+  /* Type */
+  --font-display:
+    "Space Grotesk", "Segoe UI Variable Display",
+    "Segoe UI", system-ui, sans-serif;
+
+  --font-sans:
+    "Manrope", "Segoe UI Variable Text",
+    "Segoe UI", system-ui, sans-serif;
+
+  --font-mono:
+    "IBM Plex Mono", "Cascadia Mono",
+    Consolas, monospace;
+
+  --fs-2xs: 0.6875rem;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-body: 0.9375rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 2rem;
+  --fs-3xl: 2.75rem;
+  --fs-hero: clamp(2.5rem, 5vw, 5.25rem);
+
+  --lh-tight: 1.08;
+  --lh-heading: 1.2;
+  --lh-body: 1.6;
+
+  --tracking-label: 0.09em;
+  --tracking-display: -0.035em;
+  --tracking-mono: -0.015em;
+
+  /* Spacing */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-20: 80px;
+
+  /* Geometry */
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --header-height: 72px;
+  --rail-width: 232px;
+  --inspector-width: 472px;
+  --control-width: 312px;
+  --content-max: 1920px;
+
+  /* Elevation */
+  --shadow-card:
+    0 1px 0 rgb(255 255 255 / 3%);
+
+  --shadow-popover:
+    0 12px 36px rgb(0 0 0 / 34%);
+
+  --shadow-drawer:
+    -24px 0 72px rgb(0 0 0 / 42%);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-panel: 280ms;
+
+  --ease:
+    cubic-bezier(0.2, 0.75, 0.25, 1);
+
+  /* Accessibility */
+  --focus-width: 2px;
+  --focus-offset: 4px;
+  --target-size: 44px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  line-height: var(--lh-body);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
+}
+
+.metric-value,
+.numeric,
+time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

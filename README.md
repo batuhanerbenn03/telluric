@@ -4,6 +4,17 @@ A reproducible GeoAI laboratory for global seismic clustering, spherical density
 
 > TELLURIC is a local-first scientific computing application that transforms public earthquake observations into reproducible geospatial experiments. It implements deterministic spatiotemporal clustering, numerically stable spherical kernel density estimation, chronological model evaluation, and maximum-coverage optimization using Python, NumPy, and native browser technologies.
 
+## Live Demo & QR
+
+- **Canlı Web Uygulaması (GitHub Pages):** https://batuhanerbenn03.github.io/telluric/
+- **GitHub Deposu:** https://github.com/batuhanerbenn03/telluric
+
+<p align="left">
+  <a href="https://batuhanerbenn03.github.io/telluric/">
+    <img src="docs/assets/telluric-live-qr.png" alt="TELLURIC Live Demo QR Code" width="220" />
+  </a>
+</p>
+
 ## 01. Research Questions
 
 Can we transform a continuously updated global earthquake catalog into reproducible spatial intelligence, measure how well learned spatial patterns generalize, and optimize a limited observation budget?

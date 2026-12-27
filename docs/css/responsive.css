@@ -1,0 +1,250 @@
+/* 1200–1439 px */
+@media (max-width: 1439px) {
+  :root {
+    --rail-width: 200px;
+    --control-width: 280px;
+  }
+
+  .app-main {
+    padding: var(--s-6);
+  }
+}
+
+/* 900–1199 px */
+@media (max-width: 1199px) {
+  :root {
+    --rail-width: 72px;
+  }
+
+  .nav-rail {
+    padding: var(--s-4) var(--s-2);
+  }
+
+  .nav-link {
+    justify-content: center;
+    padding: var(--s-2);
+  }
+
+  .nav-label,
+  .nav-hint,
+  .nav-code,
+  .nav-footer {
+    display: none;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .journey-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .split-2,
+  .method-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .verdict-band {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .verdict-side {
+    padding-left: 0;
+    padding-top: var(--s-4);
+    border-left: 0;
+    border-top: 1px solid var(--border-soft);
+    justify-content: space-between;
+  }
+
+  .verdict-stat {
+    align-items: flex-start;
+  }
+
+  .verdict-actions {
+    flex-direction: row;
+  }
+
+  .ledger-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger-item:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .ledger-item:nth-child(1),
+  .ledger-item:nth-child(2) {
+    border-bottom: 1px solid var(--border-soft);
+  }
+}
+
+/* 640–899 px */
+@media (max-width: 899px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: var(--header-height) auto 1fr;
+    grid-template-areas:
+      "header"
+      "rail"
+      "main";
+  }
+
+  .nav-rail {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-soft);
+    padding: var(--s-2) var(--s-4);
+    overflow-x: auto;
+  }
+
+  .nav-list {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-1);
+  }
+
+  .nav-divider {
+    width: 1px;
+    height: 24px;
+    margin: 0 var(--s-1);
+  }
+
+  .nav-label {
+    display: inline;
+  }
+
+  .nav-hint {
+    display: none;
+  }
+
+  .header-meta {
+    display: none;
+  }
+
+  .split-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .module-flow {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* <640 px */
+@media (max-width: 639px) {
+  .app-shell {
+    grid-template-rows: var(--header-height) 1fr 64px;
+    grid-template-areas:
+      "header"
+      "main"
+      "rail";
+    padding-bottom: 64px;
+  }
+
+  .app-header {
+    padding: 0 var(--s-4);
+  }
+
+  .brand-wordmark {
+    font-size: var(--fs-sm);
+    letter-spacing: 0.12em;
+  }
+
+  .app-main {
+    padding: var(--s-4);
+    gap: var(--s-4);
+  }
+
+  .nav-rail {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 45;
+    height: 64px;
+    padding: var(--s-1) var(--s-2);
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+    background: var(--surface-0);
+  }
+
+  .nav-list {
+    justify-content: space-around;
+    width: 100%;
+  }
+
+  .nav-divider,
+  .nav-label,
+  .nav-hint,
+  .nav-code {
+    display: none;
+  }
+
+  .nav-link {
+    min-width: 44px;
+    padding: var(--s-2);
+  }
+
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-strip,
+  .delta-compare {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-item,
+  .delta-cell {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .ledger-item:last-child,
+  .delta-cell:last-child {
+    border-bottom: 0;
+  }
+
+  .window-bar {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .window-seg {
+    padding: var(--s-2) var(--s-3);
+  }
+
+  .kv-list {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .kv-list dd {
+    margin-bottom: var(--s-2);
+  }
+
+  .tutorial-prompt,
+  .tutorial-card {
+    left: var(--s-3);
+    right: var(--s-3);
+    bottom: calc(64px + var(--s-3));
+    width: auto;
+    max-height: calc(100dvh - var(--header-height) - 88px);
+  }
+
+  .acc-summary {
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .acc-body {
+    padding: var(--s-3) var(--s-4) var(--s-4);
+  }
+}
