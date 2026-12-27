@@ -3,7 +3,6 @@ const VALID_ROUTES = new Set([
   "strata",
   "orbit",
   "aperture",
-  "showcase",
   "experiments",
   "sources",
   "methods"

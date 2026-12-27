@@ -48,7 +48,6 @@ const PRIMARY_NAV = [
 ];
 
 const SECONDARY_NAV = [
-  { route: "showcase", icon: "observatory" },
   { route: "experiments", icon: "experiments" },
   { route: "sources", icon: "sources" },
   { route: "methods", icon: "methods" }

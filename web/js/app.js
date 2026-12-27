@@ -22,7 +22,6 @@ import * as observatoryView from "./views/observatory.js";
 import * as strataView from "./views/strata.js";
 import * as orbitView from "./views/orbit.js";
 import * as apertureView from "./views/aperture.js";
-import * as showcaseView from "./views/showcase.js";
 import * as experimentsView from "./views/experiments.js";
 import * as sourcesView from "./views/sources.js";
 import * as methodsView from "./views/methods.js";
@@ -32,7 +31,6 @@ const VIEWS = {
   strata: strataView,
   orbit: orbitView,
   aperture: apertureView,
-  showcase: showcaseView,
   experiments: experimentsView,
   sources: sourcesView,
   methods: methodsView

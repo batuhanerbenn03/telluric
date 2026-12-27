@@ -70,19 +70,6 @@ def build_static_api(ctx: AppContext) -> None:
 
 
 def patch_docs_frontend() -> None:
-    showcase_path = DOCS_DIR / "js" / "views" / "showcase.js"
-    showcase_src = showcase_path.read_text(encoding="utf-8")
-    showcase_src = showcase_src.replace('"/assets/showcase/', '"./assets/showcase/')
-    showcase_src = showcase_src.replace(
-        '''const res = await fetch("/api/pipeline/run", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({})
-        });''',
-        'const res = await fetch("./static-api/pipeline_run.json", { headers: { Accept: "application/json" } });',
-    )
-    showcase_path.write_text(showcase_src, encoding="utf-8")
-
     # Replace docs/js/api.js with static-first adapter (web/js/api.js stays untouched)
     api_static = """export class ApiError extends Error {
   constructor(message, { status = 0, code = "NETWORK_ERROR", details = {} } = {}) {

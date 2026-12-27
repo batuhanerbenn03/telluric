@@ -11,7 +11,6 @@ export const TR = {
     strata: { label: "STRATA", code: "01", hint: "Kümeleri bul" },
     orbit: { label: "ORBIT", code: "02", hint: "Modeli sına" },
     aperture: { label: "APERTURE", code: "03", hint: "Sensör planla" },
-    showcase: { label: "Vitrin", code: "", hint: "Video & Jüri" },
     experiments: { label: "Deneyler", code: "", hint: "İndirilebilir arşiv" },
     sources: { label: "Kaynaklar", code: "", hint: "28 doğrulanmış kayıt" },
     methods: { label: "Yöntemler", code: "", hint: "Formüller ve sınırlar" }
