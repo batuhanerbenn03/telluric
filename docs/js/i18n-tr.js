@@ -7,6 +7,7 @@ export const TR = {
     headerMeta: "Gözlem verisi · UTC"
   },
   nav: {
+    story: { label: "3B Hikâye", code: "", hint: "Kaydırarak keşfet" },
     observatory: { label: "Gözlemevi", code: "", hint: "Genel bakış" },
     strata: { label: "STRATA", code: "01", hint: "Kümeleri bul" },
     orbit: { label: "ORBIT", code: "02", hint: "Modeli sına" },

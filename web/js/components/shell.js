@@ -41,6 +41,7 @@ function createBrandMark() {
 }
 
 const PRIMARY_NAV = [
+  { route: "story", icon: "orbit" },
   { route: "observatory", icon: "observatory" },
   { route: "strata", icon: "strata" },
   { route: "orbit", icon: "orbit" },
@@ -118,6 +119,22 @@ export function createShell({ onRefresh, onOpenTutorial } = {}) {
     onClick: () => onRefresh && onRefresh()
   }, [createSvgIcon("refresh", "icon icon-sm"), TR.actions.refresh]);
 
+  const mode2dBtn = createElement("a", {
+    href: "#/observatory",
+    className: "mode-switch-btn",
+    textContent: "2B Lab"
+  });
+  const mode3dBtn = createElement("a", {
+    href: "#/story",
+    className: "mode-switch-btn",
+    textContent: "3B Hikâye"
+  });
+  const modeSwitch = createElement("div", {
+    className: "mode-switch",
+    role: "group",
+    "aria-label": "Görünüm modu"
+  }, [mode2dBtn, mode3dBtn]);
+
   const header = createElement("header", { className: "app-header" }, [
     createElement("a", { href: "#/observatory", className: "brand-link" }, [
       createBrandMark(),
@@ -128,6 +145,7 @@ export function createShell({ onRefresh, onOpenTutorial } = {}) {
       statusContainer
     ]),
     createElement("div", { className: "header-actions" }, [
+      modeSwitch,
       tutorialBtn,
       createElement("a", {
         href: "#/sources",
@@ -167,10 +185,14 @@ export function createShell({ onRefresh, onOpenTutorial } = {}) {
     main
   ]);
 
-  return { root, main, rail, statusContainer, refreshBtn };
+  return { root, main, rail, statusContainer, refreshBtn, mode2dBtn, mode3dBtn };
 }
 
 export function updateShellStatus(shell, state) {
+  const isStory = state.route === "story";
+  shell.mode2dBtn?.classList.toggle("is-active", !isStory);
+  shell.mode3dBtn?.classList.toggle("is-active", isStory);
+
   const links = shell.rail.querySelectorAll(".nav-link");
   for (const link of links) {
     if (link.dataset.route === state.route) {

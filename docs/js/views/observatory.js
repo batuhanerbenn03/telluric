@@ -124,13 +124,18 @@ export async function mount(container, state) {
     ]),
     createElement("div", { className: "row" }, [
       createElement("a", {
-        href: "#/strata",
+        href: "#/story",
         className: "btn btn-primary",
-        textContent: "1. Hemen dene: Grupla →"
+        textContent: "3B Hikâyeyi Başlat →"
+      }),
+      createElement("a", {
+        href: "#/strata",
+        className: "btn",
+        textContent: "1. Hemen dene: Grupla"
       }),
       createElement("button", {
         type: "button",
-        className: "btn",
+        className: "btn btn-ghost",
         textContent: "1 dakikalık tur",
         onClick: () => startTutorial()
       })

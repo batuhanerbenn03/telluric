@@ -1,4 +1,5 @@
 const VALID_ROUTES = new Set([
+  "story",
   "observatory",
   "strata",
   "orbit",
