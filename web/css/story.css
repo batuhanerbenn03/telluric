@@ -26,10 +26,10 @@
 .mode-switch-btn:hover { color: #f3fff8; }
 .mode-switch-btn.is-active { background: #44e098; color: #05110c; }
 
-/* Continuous 5-Act Scroll Track */
+/* Continuous 8-Act Scroll Track */
 .sis-track {
   position: relative;
-  height: 460vh;
+  height: 860vh;
   margin: -18px -22px -24px;
 }
 
@@ -199,7 +199,7 @@
 }
 
 @media (max-width: 860px) {
-  .sis-track { margin: -12px -12px -20px; height: 420vh; }
+  .sis-track { margin: -12px -12px -20px; height: 760vh; }
   .sis-hud {
     left: 16px;
     right: 16px;
