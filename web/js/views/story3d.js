@@ -254,21 +254,20 @@ export async function mount(container, state) {
     };
   });
 
-  // 16 interactive realistic floating star-comets (true white/blue-white/ivory/amber spectra)
-  const drifters = Array.from({ length: 16 }, (_, i) => {
-    const angle = (i / 16) * Math.PI * 2;
-    const dist = 1.24 + (i % 4) * 0.19;
-    const spIdx = [2, 3, 4, 5, 1, 4, 3, 6][i % 8];
-    const sp = STAR_SPECTRA[spIdx];
+  // 14 radiant pure-white distant sparkling stars (far from Earth — decorative + flingable)
+  const radiantStarSprite = buildStarSprite("248,250,255", 56, true);
+  const drifters = Array.from({ length: 14 }, (_, i) => {
+    const angle = (i / 14) * Math.PI * 2 + 0.25;
+    const dist = 1.62 + (i % 4) * 0.26; // kept well away from Earth's rim
     return {
       homeAngle: angle,
       homeDist: dist,
-      speed: 0.10 + (i % 5) * 0.035,
+      speed: 0.045 + (i % 5) * 0.015,
+      phase: i * 1.13,
       x: 0, y: 0, vx: 0, vy: 0,
       init: false,
-      r: 13 + (i % 3) * 5,
-      color: `rgb(${sp.rgb})`,
-      sprite: starSpritesSpike[spIdx],
+      r: 14 + (i % 3) * 5,
+      sprite: radiantStarSprite,
       trail: [],
       respawn: 0
     };
@@ -584,13 +583,56 @@ export async function mount(container, state) {
     return b;
   }));
 
+  // Clickable earthquake info card state
+  let selectedQuake = null;
+  let visibleQuakeHits = []; // [{ x, y, r, ev }]
+  const infoCard = createElement("div", { className: "sis-quake-card", hidden: true });
+
   const stage = createElement("div", { className: "sis-stage" }, [
     canvas,
     createElement("div", { className: "sis-progress-track" }, [progressBar]),
     hud,
     dotsRail,
+    infoCard,
     scrollCue
   ]);
+
+  function showQuakeCard(ev) {
+    selectedQuake = ev;
+    if (!ev) { infoCard.hidden = true; return; }
+    const dist = haversineKm(ev.lat, ev.lon, focus.lat, focus.lon);
+    const closeBtn = createElement("button", {
+      type: "button",
+      className: "sis-quake-close",
+      textContent: "×",
+      "aria-label": "Kapat",
+      onClick: () => showQuakeCard(null)
+    });
+    const rows = createElement("div", { className: "sis-quake-meta" }, [
+      createElement("span", { textContent: `Büyüklük: ${formatMagnitude(ev.mag, ev.mag_type)}` }),
+      createElement("span", { textContent: `Derinlik: ${formatDistanceKm(ev.depth_km ?? 0, 1)}` }),
+      createElement("span", { textContent: `İzmir’e uzaklık: ${dist !== null ? formatDistanceKm(dist, 0) : "—"}` })
+    ]);
+    const usgsLink = ev.url && String(ev.url).startsWith("https://")
+      ? createElement("a", {
+          href: ev.url,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          className: "sis-quake-link",
+          textContent: "USGS kaydını aç ↗"
+        })
+      : null;
+    infoCard.replaceChildren(
+      createElement("div", { className: "sis-quake-head" }, [
+        createElement("span", { className: "sis-eyebrow", textContent: "DEPREM KAYDI" }),
+        closeBtn
+      ]),
+      createElement("div", { className: "sis-quake-place", textContent: ev.place || ev.id }),
+      rows,
+      usgsLink
+    );
+    infoCard.hidden = false;
+  }
 
   const track = createElement("div", { className: "sis-track" }, [stage]);
   container.replaceChildren(track);
@@ -614,21 +656,37 @@ export async function mount(container, state) {
   }
 
   function onPointerDown(e) {
-    if (e.target.closest("button, a")) return;
+    if (e.target.closest("button, a, .sis-quake-card")) return;
     const { x, y } = getStageCoords(e);
     lastX = x; lastY = y; lastVX = 0; lastVY = 0;
-    // Check if user grabbed one of the floating cosmic orbs!
+
+    // 1) Check distant flingable sparkling stars first
     let hit = null;
     for (const orb of drifters) {
       if (!orb.init || orb.respawn > 0) continue;
-      if (Math.hypot(x - orb.x, y - orb.y) <= orb.r + 18) { hit = orb; break; }
+      if (Math.hypot(x - orb.x, y - orb.y) <= orb.r + 16) { hit = orb; break; }
     }
     if (hit) {
       draggedOrb = hit;
       hit.vx = 0; hit.vy = 0;
-    } else {
-      draggingGlobe = true;
+      return;
     }
+
+    // 2) Check clickable green earthquake points on the 3D globe!
+    let bestQ = null;
+    let bestD = 14;
+    for (let i = 0; i < visibleQuakeHits.length; i++) {
+      const q = visibleQuakeHits[i];
+      const d = Math.hypot(x - q.x, y - q.y);
+      if (d < bestD + q.r) { bestD = d; bestQ = q.ev; }
+    }
+    if (bestQ) {
+      showQuakeCard(bestQ);
+      return;
+    }
+
+    showQuakeCard(null);
+    draggingGlobe = true;
   }
 
   function onPointerMove(e) {
@@ -871,15 +929,16 @@ export async function mount(container, state) {
         }
       }
 
-      // Earthquakes
+      // Earthquakes (clickable → opens info card!)
+      visibleQuakeHits = [];
       const strataBlend = smooth(seg(progress, 0.36, 0.43)) * (1 - smooth(seg(progress, 0.49, 0.56)));
       const evs = getActiveEvents();
       for (let i = 0; i < evs.length; i++) {
         const ev = evs[i];
         const p = ortho(ev.lon, ev.lat, camLon, camLat, cx, cy, R);
         if (!p.visible) continue;
-        let rad = Math.max(1.8, (Number(ev.mag ?? 4.5) - 3.6) * 1.9);
-        let color = `rgba(176,248,160,${(0.35 + p.depth * 0.55).toFixed(2)})`;
+        let rad = Math.max(2.0, (Number(ev.mag ?? 4.5) - 3.6) * 1.9);
+        let color = `rgba(176,248,160,${(0.38 + p.depth * 0.55).toFixed(2)})`;
         if (strataBlend > 0.15) {
           const cid = memberClusterMap.get(ev.id);
           if (cid) {
@@ -889,10 +948,16 @@ export async function mount(container, state) {
             color = "rgba(128,150,140,0.28)";
           }
         } else if (heatAlpha > 0.2 || act >= 6) {
-          color = `rgba(255,222,130,${(0.32 + p.depth * 0.45).toFixed(2)})`;
+          color = `rgba(255,222,130,${(0.34 + p.depth * 0.45).toFixed(2)})`;
         }
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
+        if (selectedQuake && selectedQuake.id === ev.id) {
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(p.x, p.y, rad + 4, 0, Math.PI * 2); ctx.stroke();
+        }
+        visibleQuakeHits.push({ x: p.x, y: p.y, r: rad, ev });
       }
 
       // İzmir geodesic arc
@@ -955,7 +1020,7 @@ export async function mount(container, state) {
       }
     }
 
-    // 4) Interactive Floating Cosmic Orbs — hover pushes them, drag & FLING throws them off-screen!
+    // 4) Distant pure-white sparkling stars — kept far from Earth, hover pushes, drag flings!
     for (let i = 0; i < drifters.length; i++) {
       const orb = drifters[i];
       if (orb.respawn > 0) {
@@ -967,15 +1032,16 @@ export async function mount(container, state) {
         continue;
       }
       const homeAng = orb.homeAngle + time * orb.speed;
-      const hx = cx + Math.cos(homeAng) * Math.max(90, R * orb.homeDist);
-      const hy = cy + Math.sin(homeAng) * Math.max(70, R * orb.homeDist * 0.72);
+      // Place gracefully in wide outer space around viewport edges (not crowding Earth)
+      const rx = Math.max(R * orb.homeDist, w * 0.34 + (i % 3) * 48);
+      const ry = Math.max(R * orb.homeDist * 0.72, h * 0.32 + (i % 2) * 44);
+      const hx = cx + Math.cos(homeAng) * rx;
+      const hy = cy + Math.sin(homeAng) * ry;
       if (!orb.init) { orb.x = hx; orb.y = hy; orb.vx = 0; orb.vy = 0; orb.init = true; }
 
       if (orb !== draggedOrb) {
-        // Gentle spring back toward orbital home
-        orb.vx += (hx - orb.x) * 0.0045;
-        orb.vy += (hy - orb.y) * 0.0045;
-        // Cursor repulsion so hovering playfully pushes them away!
+        orb.vx += (hx - orb.x) * 0.004;
+        orb.vy += (hy - orb.y) * 0.004;
         const dx = orb.x - ptrX;
         const dy = orb.y - ptrY;
         const dist = Math.hypot(dx, dy);
@@ -989,29 +1055,30 @@ export async function mount(container, state) {
         orb.x += orb.vx;
         orb.y += orb.vy;
 
-        // If flung off-screen, respawn smoothly after 2.2s
         if (orb.x < -120 || orb.x > w + 120 || orb.y < -120 || orb.y > h + 120) {
           orb.respawn = 2.2;
           continue;
         }
       }
 
-      // Subtle real-star tail streak when moving fast
+      // Delicate white starlight tail when moving fast
       orb.trail.push([orb.x, orb.y]);
       if (orb.trail.length > 9) orb.trail.shift();
-      if (orb.trail.length > 1) {
-        ctx.strokeStyle = orb.color;
-        ctx.globalAlpha = 0.24;
-        ctx.lineWidth = 1.6;
+      if (orb.trail.length > 1 && Math.hypot(orb.vx, orb.vy) > 0.6) {
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(orb.trail[0][0], orb.trail[0][1]);
         for (let k = 1; k < orb.trail.length; k++) ctx.lineTo(orb.trail[k][0], orb.trail[k][1]);
         ctx.stroke();
-        ctx.globalAlpha = 1;
       }
 
-      const dsz = orb.r * 2.1;
+      // Shimmering pure-white sparkling starlight sprite
+      const twinkle = 0.68 + 0.32 * Math.sin(time * 2.6 + orb.phase);
+      const dsz = orb.r * 2.4 * (0.94 + 0.08 * twinkle);
+      ctx.globalAlpha = twinkle;
       ctx.drawImage(orb.sprite, orb.x - dsz * 0.5, orb.y - dsz * 0.5, dsz, dsz);
+      ctx.globalAlpha = 1;
     }
 
     rafId = requestAnimationFrame(frame);
