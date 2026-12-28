@@ -70,15 +70,16 @@
 
   /* Type */
   --font-display:
-    "Bahnschrift", "DIN Alternate", "Avenir Next",
-    "Franklin Gothic Medium", sans-serif;
+    -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 
   --font-sans:
-    "Trebuchet MS", "Avenir", "Segoe UI Variable Text",
-    "Segoe UI", system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 
   --font-mono:
-    "Cascadia Mono", "SF Mono", Consolas, monospace;
+    ui-monospace, "SF Mono", "Cascadia Mono",
+    Consolas, monospace;
 
   --fs-2xs: 0.6875rem;
   --fs-xs: 0.75rem;
