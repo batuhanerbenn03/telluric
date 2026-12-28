@@ -154,7 +154,74 @@
   background: rgba(180, 247, 151, 0.14);
 }
 
+/* Collapsible Scientific Accordion Cards & Simulator Controls */
+.pg-ctrl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: rgba(200, 222, 212, 0.8);
+}
+
+.pg-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(8, 18, 15, 0.92);
+  color: #F3F6EE;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.pg-select:focus { border-color: #B4F797; }
+
+.pg-fold {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(14, 24, 21, 0.66);
+  overflow: hidden;
+}
+
+.pg-fold-sum {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pg-fold-sum::-webkit-details-marker { display: none; }
+.pg-fold-sum:hover { background: rgba(255, 255, 255, 0.04); }
+
+.pg-fold-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #F3F6EE;
+}
+
+.pg-fold-meta {
+  font-size: 0.78rem;
+  color: #B4F797;
+  white-space: nowrap;
+}
+
+.pg-fold-body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
 @media (max-width: 860px) {
+  .pg-ctrl-grid { grid-template-columns: 1fr; }
   .pg-two-col { grid-template-columns: 1fr; }
   .pg-map-canvas { height: 270px; }
 }
