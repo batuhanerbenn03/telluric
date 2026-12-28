@@ -16,9 +16,11 @@ import { announce } from "./format.js";
 import { createShell, updateShellStatus } from "./components/shell.js";
 import { closeInspector, openInspector } from "./components/inspector.js";
 import { maybeShowTutorialPrompt, startTutorial } from "./components/tutorial.js";
+import { initCommandPalette } from "./components/command.js";
 import { MANDATORY_LINEAGE } from "./i18n-tr.js";
 
 import * as storyView from "./views/story3d.js";
+import * as playgroundView from "./views/playground.js";
 import * as observatoryView from "./views/observatory.js";
 import * as strataView from "./views/strata.js";
 import * as orbitView from "./views/orbit.js";
@@ -29,6 +31,7 @@ import * as methodsView from "./views/methods.js";
 
 const VIEWS = {
   story: storyView,
+  explore: playgroundView,
   observatory: observatoryView,
   strata: strataView,
   orbit: orbitView,
@@ -181,6 +184,8 @@ async function bootstrap() {
   subscribe((nextState) => {
     if (shell) updateShellStatus(shell, nextState);
   });
+
+  initCommandPalette();
 
   startRouter((parsed) => {
     mountRoute(parsed);
