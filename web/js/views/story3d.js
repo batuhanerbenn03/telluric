@@ -1,16 +1,11 @@
 /**
- * TELLURIC — "SİSMOGRAF" Extended 8-Act Interactive 3D Scrollytelling (#/story)
- * Continuous canvas (progress 0.0 → 1.0, 860vh):
- *   Act 1 (0.00–0.12): Live Seismograph Needle draws 488 real USGS events [Tüm 488 | M5.5+]
- *   Act 2 (0.12–0.24): Wave morphs into 3D Rotating Earth [Döndür | Durdur]
- *   Act 3 (0.24–0.36): Camera glides to İzmir + geodesic arc to nearest quake [İzmir | En büyük]
- *   Act 4 (0.36–0.49): STRATA — Great-circle arcs link clusters [Sıkı | Dengeli | Geniş]
- *   Act 5 (0.49–0.62): ORBIT — Real vMF heat wave [Her grup eşit | Her deprem eşit]
- *   Act 6 (0.62–0.74): Data Hygiene — Revision bias test [Tüm kayıtlar | Düzeltilenler hariç]
- *   Act 7 (0.74–0.89): APERTURE — Orbital lens rings descend [Akıllı | Basit] + [4 | 8 | 12 sensör]
- *   Act 8 (0.89–1.00): Global Finale with your live chosen summary + [2B Lab Aç | Başa Dön]
- *
- * Pure Canvas 2D (zero WebGL failures, zero CDN deps, 60fps). 100% real project data.
+ * TELLURIC — "SİSMOGRAF" Silky 60fps Cosmic 8-Act 3D Scrollytelling (#/story)
+ * - Offscreen-cached Milky Way galaxy nebula & atmosphere sprite (zero per-frame gradient churn)
+ * - Pre-simplified Natural Earth polygons + pre-filtered ORBIT heat points (fast on every laptop/phone)
+ * - 18 interactive floating cosmic/seismic particles: hover pushes them, click/drag flings them off-screen,
+ *   they leave glowing trails and drift gracefully back into orbit!
+ * - Strict left-HUD safe zone so text NEVER overlaps or crushes the 3D Earth or sensor rings.
+ * - Continuous smoothstep transitions across all 8 acts (no sudden camera jumps).
  */
 import { createElement, formatDistanceKm, formatInteger, formatMagnitude, formatPercent, haversineKm } from "../format.js";
 import { runAperture, runOrbit, runStrata } from "../api.js";
@@ -18,12 +13,12 @@ import { runAperture, runOrbit, runStrata } from "../api.js";
 const DEG = Math.PI / 180;
 const CLUSTER_COLORS = ["#64F4AC", "#57C7FF", "#FFBD59", "#FF7A95", "#C4A0FF", "#6BE8D8", "#FFD166", "#8CF09E"];
 
-function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
 function seg(p, a, b) { return clamp01((p - a) / Math.max(0.0001, b - a)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 function lerpAngle(a, b, t) {
-  const diff = ((b - a + 540) % 360) - 180;
+  let diff = ((b - a + 540) % 360) - 180;
   return a + diff * t;
 }
 
@@ -33,42 +28,106 @@ function ortho(lonDeg, latDeg, cLon, cLat, cx, cy, R) {
   const lam0 = cLon * DEG;
   const phi0 = cLat * DEG;
   const dLam = lam - lam0;
-  const cosC = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(dLam);
+  const cosPhi = Math.cos(phi);
+  const sinPhi = Math.sin(phi);
+  const cosPhi0 = Math.cos(phi0);
+  const sinPhi0 = Math.sin(phi0);
+  const cosD = Math.cos(dLam);
+  const cosC = sinPhi0 * sinPhi + cosPhi0 * cosPhi * cosD;
   return {
-    x: cx + R * Math.cos(phi) * Math.sin(dLam),
-    y: cy - R * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(dLam)),
+    x: cx + R * cosPhi * Math.sin(dLam),
+    y: cy - R * (cosPhi0 * sinPhi - sinPhi0 * cosPhi * cosD),
     visible: cosC >= 0,
     depth: cosC
   };
 }
 
-function drawLand(ctx, worldMap, cLon, cLat, cx, cy, R, alpha) {
-  if (!worldMap?.features || alpha <= 0.01) return;
-  ctx.save();
-  ctx.fillStyle = `rgba(25, 52, 44, ${(0.92 * alpha).toFixed(3)})`;
-  ctx.strokeStyle = `rgba(110, 232, 170, ${(0.30 * alpha).toFixed(3)})`;
-  ctx.lineWidth = 0.85;
-  for (const feat of worldMap.features) {
+/** Pre-simplify GeoJSON rings once so rendering runs effortlessly at 60fps */
+function compileWorldRings(worldMap) {
+  const out = [];
+  const features = worldMap?.features || [];
+  for (const feat of features) {
     const g = feat?.geometry;
     if (!g) continue;
     const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
     for (const poly of polys) {
       const ring = poly[0];
       if (!ring || ring.length < 3) continue;
-      ctx.beginPath();
-      let started = false;
-      let any = false;
-      for (let i = 0; i < ring.length; i++) {
-        const p = ortho(ring[i][0], ring[i][1], cLon, cLat, cx, cy, R);
-        if (p.visible) {
-          any = true;
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
-        } else { started = false; }
-      }
-      if (any) { ctx.fill(); ctx.stroke(); }
+      const stride = ring.length > 40 ? 2 : 1;
+      const pts = [];
+      for (let i = 0; i < ring.length; i += stride) pts.push([ring[i][0], ring[i][1]]);
+      if (pts.length >= 3) out.push(pts);
     }
   }
+  return out;
+}
+
+/** Pre-render Milky Way galaxy nebula & ambient star dust once onto an offscreen canvas */
+function buildBackdropCanvas(w, h) {
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, w);
+  off.height = Math.max(1, h);
+  const ctx = off.getContext("2d");
+
+  const bg = ctx.createRadialGradient(w * 0.68, h * 0.48, 30, w * 0.62, h * 0.5, Math.max(w, h) * 0.92);
+  bg.addColorStop(0, "#102421");
+  bg.addColorStop(0.45, "#071110");
+  bg.addColorStop(1, "#020506");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Diagonal Milky Way nebula band
+  ctx.save();
+  ctx.translate(w * 0.52, h * 0.44);
+  ctx.rotate(-0.42);
+  const clouds = [
+    { x: -w * 0.25, y: 0, rx: w * 0.52, ry: h * 0.14, c: "rgba(54, 138, 128, 0.11)" },
+    { x: w * 0.08, y: -12, rx: w * 0.44, ry: h * 0.16, c: "rgba(92, 118, 198, 0.09)" },
+    { x: w * 0.28, y: 18, rx: w * 0.34, ry: h * 0.12, c: "rgba(86, 224, 162, 0.09)" },
+    { x: -w * 0.05, y: 20, rx: w * 0.28, ry: h * 0.08, c: "rgba(182, 240, 220, 0.06)" }
+  ];
+  for (const cl of clouds) {
+    ctx.save();
+    ctx.scale(1, cl.ry / cl.rx);
+    const g = ctx.createRadialGradient(cl.x, cl.y * (cl.rx / cl.ry), 0, cl.x, cl.y * (cl.rx / cl.ry), cl.rx);
+    g.addColorStop(0, cl.c);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cl.x, cl.y * (cl.rx / cl.ry), cl.rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  // Tiny dense Milky Way dust specks
+  for (let i = 0; i < 240; i++) {
+    const u = ((Math.sin(i * 91.7 + 13.3) * 43758.5453) % 1 + 1) % 1;
+    const v = ((Math.sin(i * 213.1 + 77.9) * 19341.1234) % 1 + 1) % 1;
+    const px = (u - 0.5) * w * 1.45;
+    const py = (v - 0.5) * Math.pow(v - 0.5, 2) * h * 0.9 + (v - 0.5) * h * 0.26;
+    const sz = 0.5 + (i % 3) * 0.45;
+    const al = 0.12 + (i % 7) * 0.055;
+    ctx.fillStyle = i % 5 === 0 ? `rgba(176, 252, 214, ${al})` : `rgba(218, 232, 255, ${al})`;
+    ctx.beginPath();
+    ctx.arc(px, py, sz, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
+
+  return off;
+}
+
+/** Pre-filter ORBIT probability grid into a compact flat array for instant drawing */
+function compileHeatPoints(rec) {
+  const out = [];
+  const g = rec?.grid;
+  if (!g?.values || !g?.lats || !g?.lons) return out;
+  for (let r = 0; r < g.lats.length; r += 2) {
+    for (let c = 0; c < g.lons.length; c += 2) {
+      const v = g.values[r]?.[c];
+      if (v !== undefined && v >= 1.45) out.push({ lon: g.lons[c], lat: g.lats[r], v });
+    }
+  }
+  return out;
 }
 
 function drawGreatArc(ctx, a, b, cLon, cLat, cx, cy, R, color, alpha, lift, width = 1.2) {
@@ -78,13 +137,10 @@ function drawGreatArc(ctx, a, b, cLon, cLat, cx, cy, R, color, alpha, lift, widt
   ctx.lineWidth = width;
   ctx.beginPath();
   let started = false;
-  const steps = 18;
+  const steps = 12;
   for (let s = 0; s <= steps; s++) {
     const t = s / steps;
-    const lon = lerpAngle(a.lon, b.lon, t);
-    const lat = lerp(a.lat, b.lat, t);
-    const arcLift = Math.sin(t * Math.PI) * lift;
-    const p = ortho(lon, lat, cLon, cLat, cx, cy, R * (1 + arcLift));
+    const p = ortho(lerpAngle(a.lon, b.lon, t), lerp(a.lat, b.lat, t), cLon, cLat, cx, cy, R * (1 + Math.sin(t * Math.PI) * lift));
     if (p.visible) {
       if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
     } else { started = false; }
@@ -100,7 +156,7 @@ export async function mount(container, state) {
 
   const rawEvents = Array.isArray(state.catalog?.events) ? state.catalog.events : [];
   const allEvents = [...rawEvents].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
-  const worldMap = state.worldMap || null;
+  const worldRings = compileWorldRings(state.worldMap);
   const focus = state.focusCity
     ? { lat: Number(state.focusCity.latitude ?? state.focusCity.lat ?? 38.4237), lon: Number(state.focusCity.longitude ?? state.focusCity.lon ?? 27.1428), name: "İzmir" }
     : { lat: 38.4237, lon: 27.1428, name: "İzmir" };
@@ -111,31 +167,49 @@ export async function mount(container, state) {
   for (const ev of allEvents) {
     if (!maxEvent || (ev.mag ?? -99) > (maxEvent.mag ?? -99)) maxEvent = ev;
     const d = haversineKm(ev.lat, ev.lon, focus.lat, focus.lon);
-    if (d !== null && (nearestDist === null || d < nearestDist)) {
-      nearestDist = d;
-      nearestEvent = ev;
-    }
+    if (d !== null && (nearestDist === null || d < nearestDist)) { nearestDist = d; nearestEvent = ev; }
   }
 
-  const stars = Array.from({ length: 85 }, (_, i) => ({
+  // Twinkling cosmic stars
+  const stars = Array.from({ length: 120 }, (_, i) => ({
     x: ((Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1,
     y: ((Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1 + 1) % 1,
-    r: 0.6 + (i % 3) * 0.45,
-    a: 0.14 + (i % 5) * 0.06
+    r: 0.7 + (i % 4) * 0.42,
+    speed: 1.1 + (i % 7) * 0.42,
+    phase: i * 1.37,
+    hue: i % 6 === 0 ? "170,255,215" : i % 5 === 0 ? "185,215,255" : "240,250,255"
   }));
 
-  // Interactive states across ALL 8 acts
-  let magFilter = "all";        // "all" | "strong" (M5.5+)
-  let autoSpin = true;          // Act 2 toggle
-  let beaconFocus = "izmir";    // "izmir" | "max"
-  let strataMode = "balanced";  // "narrow" | "balanced" | "wide"
-  let orbitWeights = "group";   // "group" | "event"
-  let orbitReplay = "origin";   // "origin" | "revision_filtered"
-  let apertureMode = "greedy";  // "greedy" | "baseline"
-  let sensorBudget = 8;         // 4 | 8 | 12
+  // 18 interactive floating space/seismic orbs you can push, drag & FLING off-screen!
+  const drifters = Array.from({ length: 18 }, (_, i) => {
+    const angle = (i / 18) * Math.PI * 2;
+    const dist = 1.24 + (i % 4) * 0.19;
+    return {
+      homeAngle: angle,
+      homeDist: dist,
+      speed: 0.12 + (i % 5) * 0.04,
+      x: 0, y: 0, vx: 0, vy: 0,
+      init: false,
+      r: 4 + (i % 4) * 2.2,
+      color: i % 3 === 0 ? "#64F4AC" : i % 3 === 1 ? "#8CD8FF" : "#FFE082",
+      trail: [],
+      respawn: 0
+    };
+  });
+
+  // Interactive story states
+  let magFilter = "all";
+  let autoSpin = true;
+  let beaconFocus = "izmir";
+  let strataMode = "balanced";
+  let orbitWeights = "group";
+  let orbitReplay = "origin";
+  let apertureMode = "greedy";
+  let sensorBudget = 8;
 
   let strataData = null;
-  const orbitCache = new Map(); // `${weights}_${replay}` -> data
+  const orbitCache = new Map();
+  const heatCache = new Map();
   let apertureData = null;
   let memberClusterMap = new Map();
   let clusterArcs = [];
@@ -143,24 +217,39 @@ export async function mount(container, state) {
 
   const sensorVisuals = Array.from({ length: 16 }, () => ({ lon: 0, lat: 0, init: false }));
 
+  // Smooth camera & pointer state
   let targetProgress = 0;
   let progress = 0;
-  let ptrX = 0;
-  let ptrY = 0;
+  let camLon = 27.14;
+  let camLat = 24;
+  let ptrX = -9999;
+  let ptrY = -9999;
+  let normX = 0;
+  let normY = 0;
   let dragLon = 0;
   let dragLat = 0;
-  let dragging = false;
+  let draggingGlobe = false;
+  let draggedOrb = null;
   let lastX = 0;
   let lastY = 0;
+  let lastVX = 0;
+  let lastVY = 0;
   let time = 0;
   let rafId = null;
   let destroyed = false;
 
+  // Offscreen backdrop cache
+  let bgCanvas = null;
+  let bgW = 0;
+  let bgH = 0;
+
+  // Minimal HUD
   const actTagEl = createElement("span", { className: "sis-eyebrow" });
   const bigNumEl = createElement("div", { className: "sis-number" });
   const titleEl = createElement("h1", { className: "sis-title" });
   const subEl = createElement("p", { className: "sis-sub" });
   const controlHost = createElement("div", { className: "sis-control-host" });
+  const hud = createElement("div", { className: "sis-hud" }, [actTagEl, bigNumEl, titleEl, subEl, controlHost]);
   const progressBar = createElement("div", { className: "sis-progress-fill" });
 
   function getActiveEvents() {
@@ -192,7 +281,7 @@ export async function mount(container, state) {
     const clusters = strataData.clusters || [];
     const top = [...clusters].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
     if (top && Number.isFinite(top.centroid_lon)) {
-      topClusterCenter = { lon: top.centroid_lon, lat: Math.max(-52, Math.min(52, top.centroid_lat)) };
+      topClusterCenter = { lon: top.centroid_lon, lat: Math.max(-50, Math.min(50, top.centroid_lat)) };
     }
     const membersByCluster = new Map();
     for (const m of strataData.members || []) {
@@ -208,7 +297,7 @@ export async function mount(container, state) {
       const idx = Math.max(0, parseInt(c.cluster_id.replace(/\D/g, ""), 10) - 1) % CLUSTER_COLORS.length;
       const color = CLUSTER_COLORS[idx];
       const anchor = pts.reduce((best, p) => ((p.mag || 0) > (best.mag || 0) ? p : best), pts[0]);
-      const cap = Math.min(pts.length, 16);
+      const cap = Math.min(pts.length, 14);
       for (let i = 0; i < cap; i++) {
         if (pts[i].id === anchor.id) continue;
         clusterArcs.push({ a: anchor, b: pts[i], color });
@@ -237,7 +326,10 @@ export async function mount(container, state) {
     try {
       const res = await runOrbit({ weights, replay });
       const d = res?.data || null;
-      if (d) orbitCache.set(key, d);
+      if (d) {
+        orbitCache.set(key, d);
+        heatCache.set(key, compileHeatPoints(d));
+      }
       return d;
     } catch { return null; }
   }
@@ -251,18 +343,15 @@ export async function mount(container, state) {
     } catch { /* keep previous */ }
   }
 
+  function currentOrbitKey() {
+    const k = `${orbitWeights}_${orbitReplay}`;
+    return orbitCache.has(k) ? k : "group_origin";
+  }
+
   let activeAct = -1;
   const dotEls = [];
 
-  function currentOrbit() {
-    return orbitCache.get(`${orbitWeights}_${orbitReplay}`) || orbitCache.get("group_origin") || null;
-  }
-
-  function syncHud(act, force = false) {
-    if (act === activeAct && !force) return;
-    activeAct = act;
-    dotEls.forEach((d, i) => d.classList.toggle("is-active", i === act));
-
+  function writeHudContent(act) {
     if (act === 0) {
       const evs = getActiveEvents();
       actTagEl.textContent = "01 / 08 · SESSİZ İĞNE";
@@ -270,7 +359,7 @@ export async function mount(container, state) {
       titleEl.textContent = magFilter === "strong"
         ? `Son 30 günde ${formatInteger(evs.length)} güçlü deprem (M5.5+).`
         : `Yerkabuğu son 30 günde ${formatInteger(evs.length)} kez nefes aldı.`;
-      subEl.textContent = "Bu site depremi tahmin etmez. Aşağı kaydır veya çizgiyi filtrele.";
+      subEl.textContent = "Yüzen ışıkları fareyle itip fırlatabilirsin. Aşağı kaydır.";
       controlHost.replaceChildren(makePillRow(
         [{ id: "all", label: `Tümü (${allEvents.length})` }, { id: "strong", label: "Güçlüler (M5.5+)" }],
         () => magFilter,
@@ -279,8 +368,8 @@ export async function mount(container, state) {
     } else if (act === 1) {
       actTagEl.textContent = "02 / 08 · KÜREYE DÖNÜŞ";
       bigNumEl.textContent = "3B Dünya";
-      titleEl.textContent = "Düz sismograf çizgisi kıvrılıp dünyaya dönüştü.";
-      subEl.textContent = "İstediğin zaman fareyle sürükleyip küreyi çevirebilirsin.";
+      titleEl.textContent = "Çizgi kıvrılıp Samanyolu’nun içinde dünyaya dönüştü.";
+      subEl.textContent = "Küreyi sürükle, çevresindeki yıldız kürelerini fırlat!";
       controlHost.replaceChildren(makePillRow(
         [{ id: "spin", label: "Oto-dönüş" }, { id: "stop", label: "Durdur" }],
         () => (autoSpin ? "spin" : "stop"),
@@ -291,7 +380,7 @@ export async function mount(container, state) {
       if (beaconFocus === "max" && maxEvent) {
         bigNumEl.textContent = formatMagnitude(maxEvent.mag, maxEvent.mag_type);
         titleEl.textContent = "Son ayın en güçlü depremi burada oldu.";
-        subEl.textContent = maxEvent.place || "Küresel USGS kataloğu en yüksek kayıt.";
+        subEl.textContent = maxEvent.place || "Küresel katalog en yüksek kayıt.";
       } else {
         bigNumEl.textContent = nearestDist !== null ? formatDistanceKm(nearestDist, 0) : "—";
         titleEl.textContent = "En yakın deprem İzmir’e bu kadar uzak.";
@@ -308,29 +397,23 @@ export async function mount(container, state) {
       actTagEl.textContent = "04 / 08 · STRATA · GRUPLAMA";
       bigNumEl.textContent = `${formatInteger(cnt)} grup`;
       titleEl.textContent = "Aynı aileden depremler ışık yaylarıyla bağlandı.";
-      subEl.textContent = top
-        ? `En büyüğü ${top.cluster_id}: ${formatInteger(top.count)} deprem yan yana. Ayarı değiştirip yayların kopuşunu izle!`
-        : "Sıkı kuralda grup kalmadı — Geniş’e basıp yayları yeniden bağla!";
+      subEl.textContent = top ? `En büyüğü ${top.cluster_id}: ${formatInteger(top.count)} deprem yan yana.` : "Geniş’e basıp yayları yeniden bağla.";
       controlHost.replaceChildren(makePillRow(
         [{ id: "narrow", label: "Sıkı" }, { id: "balanced", label: "Dengeli" }, { id: "wide", label: "Geniş" }],
         () => strataMode,
         (id) => loadStrata(id)
       ));
     } else if (act === 4) {
-      const rec = currentOrbit();
+      const rec = orbitCache.get(currentOrbitKey());
       const mult = rec ? Math.exp(rec.test_ig).toFixed(1).replace(".", ",") : "6,1";
       actTagEl.textContent = "05 / 08 · ORBIT · ISI DALGASI";
       bigNumEl.textContent = `${mult}×`;
       titleEl.textContent = "Eski depremlerin ısı dalgası yenilerini yakalıyor.";
-      subEl.textContent = `Rastgele tahmine (1,0×) göre ${mult} kat daha iyi! Ağırlık ayarını değiştirip farkı gör.`;
+      subEl.textContent = `Rastgele tahmine (1,0×) göre ${mult} kat daha iyi.`;
       controlHost.replaceChildren(makePillRow(
         [{ id: "group", label: "Her grup eşit" }, { id: "event", label: "Her deprem eşit" }],
         () => orbitWeights,
-        async (id) => {
-          orbitWeights = id;
-          await loadOrbit(orbitWeights, orbitReplay);
-          syncHud(4, true);
-        }
+        async (id) => { orbitWeights = id; await loadOrbit(orbitWeights, orbitReplay); syncHud(4, true); }
       ));
     } else if (act === 5) {
       const orig = orbitCache.get(`${orbitWeights}_origin`);
@@ -340,18 +423,12 @@ export async function mount(container, state) {
       const isClean = orbitReplay === "revision_filtered";
       actTagEl.textContent = "06 / 08 · GERÇEKÇİLİK TESTİ";
       bigNumEl.textContent = `${isClean ? fm : om}×`;
-      titleEl.textContent = isClean
-        ? "Sonradan düzeltilen kayıtlar çıkarıldı — dürüst sonuç!"
-        : "Peki ya sonradan düzeltilen kayıtları çıkarırsak?";
-      subEl.textContent = `Normal test: ${om}× → Temiz test: ${fm}×. İki seçeneğe basıp ısı dalgasını kıyasla.`;
+      titleEl.textContent = isClean ? "Düzeltilen kayıtlar çıkarıldı — dürüst sonuç!" : "Peki ya sonradan düzeltilenleri çıkarırsak?";
+      subEl.textContent = `Normal test: ${om}× → Temiz test: ${fm}×.`;
       controlHost.replaceChildren(makePillRow(
         [{ id: "origin", label: `Tüm kayıtlar (${om}×)` }, { id: "revision_filtered", label: `Temiz test (${fm}×)` }],
         () => orbitReplay,
-        async (id) => {
-          orbitReplay = id;
-          await loadOrbit(orbitWeights, orbitReplay);
-          syncHud(5, true);
-        }
+        async (id) => { orbitReplay = id; await loadOrbit(orbitWeights, orbitReplay); syncHud(5, true); }
       ));
     } else if (act === 6) {
       const g = apertureData?.greedy;
@@ -361,11 +438,9 @@ export async function mount(container, state) {
       bigNumEl.textContent = apertureData
         ? `${formatInteger(isSmart ? g.test_covered : b.test_covered)} / ${formatInteger(isSmart ? g.test_total : b.test_total)}`
         : `${sensorBudget} sensör`;
-      titleEl.textContent = isSmart
-        ? `${sensorBudget} akıllı halka dünyayı tarıyor!`
-        : `${sensorBudget} basit halka tek noktaya yığıldı.`;
+      titleEl.textContent = isSmart ? `${sensorBudget} akıllı halka dünyayı tarıyor!` : `${sensorBudget} basit halka tek noktaya yığıldı.`;
       subEl.textContent = apertureData
-        ? `Akıllı: ${formatPercent(g.test_fraction, 1)} · Basit: ${formatPercent(b.test_fraction, 1)}. Düğmelere bas ve halkaların uçuşunu izle!`
+        ? `Akıllı: ${formatPercent(g.test_fraction, 1)} · Basit: ${formatPercent(b.test_fraction, 1)}.`
         : "Sensör konumları yükleniyor…";
       controlHost.replaceChildren(
         makePillRow(
@@ -380,14 +455,14 @@ export async function mount(container, state) {
         )
       );
     } else {
-      const rec = currentOrbit();
+      const rec = orbitCache.get(currentOrbitKey());
       const mult = rec ? Math.exp(rec.test_ig).toFixed(1).replace(".", ",") : "6,1";
       const g = apertureData?.greedy;
       const pct = g ? formatPercent(g.test_fraction, 1) : "%14,0";
       actTagEl.textContent = "08 / 08 · ÖZET & KEŞİF";
       bigNumEl.textContent = "Hazır.";
-      titleEl.textContent = "Artık tek tıkla derin bilimsel laboratuvara geçebilirsin.";
-      subEl.textContent = `Seçimin → Grup: ${strataMode} · Model: ${mult}× · ${sensorBudget} sensör: ${pct} kapsama. 28/28 doğrulanmış açık kaynak.`;
+      titleEl.textContent = "Derin bilimsel laboratuvara geçebilirsin.";
+      subEl.textContent = `Grup: ${strataMode} · Model: ${mult}× · ${sensorBudget} sensör: ${pct}.`;
       controlHost.replaceChildren(
         createElement("div", { className: "sis-final-links" }, [
           createElement("a", { href: "#/observatory", className: "btn btn-primary", textContent: "2B Laboratuvarı Aç →" }),
@@ -398,10 +473,27 @@ export async function mount(container, state) {
     }
   }
 
-  const canvas = createElement("canvas", { className: "sis-canvas", role: "img", "aria-label": "Sismograf 8 perdeli 3B etkileşimli hikâye" });
-  const hud = createElement("div", { className: "sis-hud" }, [actTagEl, bigNumEl, titleEl, subEl, controlHost]);
-  const scrollCue = createElement("div", { className: "sis-scroll-cue", textContent: "↓ Kaydır · 8 Sahne" });
+  let hudTimer = null;
+  function syncHud(act, force = false) {
+    if (act === activeAct && !force) return;
+    const isSwap = act !== activeAct && activeAct !== -1;
+    activeAct = act;
+    dotEls.forEach((d, i) => d.classList.toggle("is-active", i === act));
+    if (isSwap && !force) {
+      hud.classList.add("is-fading");
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(() => {
+        writeHudContent(act);
+        hud.classList.remove("is-fading");
+      }, 140);
+    } else {
+      writeHudContent(act);
+      hud.classList.remove("is-fading");
+    }
+  }
 
+  const canvas = createElement("canvas", { className: "sis-canvas", role: "img", "aria-label": "Sismograf 3B etkileşimli hikâye" });
+  const scrollCue = createElement("div", { className: "sis-scroll-cue", textContent: "↓ Kaydır · Yıldızları itip fırlat" });
   const actNames = ["Sismograf", "3B Küre", "İzmir", "Gruplar", "Isı", "Temiz Test", "Sensörler", "Özet"];
   const dotsRail = createElement("nav", { className: "sis-dots", "aria-label": "Hikâye sahneleri" }, actNames.map((name, idx) => {
     const b = createElement("button", {
@@ -439,22 +531,57 @@ export async function mount(container, state) {
     window.scrollTo({ top: trackTop + targets[idx] * maxScroll, behavior: "smooth" });
   }
 
+  function getStageCoords(e) {
+    const r = stage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
   function onPointerDown(e) {
     if (e.target.closest("button, a")) return;
-    dragging = true;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    const { x, y } = getStageCoords(e);
+    lastX = x; lastY = y; lastVX = 0; lastVY = 0;
+    // Check if user grabbed one of the floating cosmic orbs!
+    let hit = null;
+    for (const orb of drifters) {
+      if (!orb.init || orb.respawn > 0) continue;
+      if (Math.hypot(x - orb.x, y - orb.y) <= orb.r + 18) { hit = orb; break; }
+    }
+    if (hit) {
+      draggedOrb = hit;
+      hit.vx = 0; hit.vy = 0;
+    } else {
+      draggingGlobe = true;
+    }
   }
+
   function onPointerMove(e) {
-    ptrX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-    ptrY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-    if (!dragging) return;
-    dragLon -= (e.clientX - lastX) * 0.35;
-    dragLat = Math.max(-50, Math.min(50, dragLat + (e.clientY - lastY) * 0.3));
-    lastX = e.clientX;
-    lastY = e.clientY;
+    const { x, y } = getStageCoords(e);
+    ptrX = x; ptrY = y;
+    normX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+    normY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+    lastVX = x - lastX;
+    lastVY = y - lastY;
+    if (draggedOrb) {
+      draggedOrb.x = x;
+      draggedOrb.y = y;
+      draggedOrb.vx = lastVX * 1.45;
+      draggedOrb.vy = lastVY * 1.45;
+    } else if (draggingGlobe) {
+      dragLon -= lastVX * 0.35;
+      dragLat = Math.max(-50, Math.min(50, dragLat + lastVY * 0.3));
+    }
+    lastX = x; lastY = y;
   }
-  function onPointerUp() { dragging = false; }
+
+  function onPointerUp() {
+    if (draggedOrb) {
+      // Launch velocity so users can literally fling orbs off-screen!
+      draggedOrb.vx = Math.max(-42, Math.min(42, lastVX * 1.8));
+      draggedOrb.vy = Math.max(-42, Math.min(42, lastVY * 1.8));
+      draggedOrb = null;
+    }
+    draggingGlobe = false;
+  }
 
   window.addEventListener("scroll", updateScrollTarget, { passive: true });
   window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -463,7 +590,6 @@ export async function mount(container, state) {
   updateScrollTarget();
   syncHud(0, true);
 
-  // Preload all real datasets
   Promise.allSettled([
     runStrata({ eps_km: 100, eps_hours: 48, min_samples: 4, min_mag: 4.5 }).then((r) => { strataData = r?.data || null; rebuildClusterArcs(); syncHud(activeAct, true); }),
     loadOrbit("group", "origin"),
@@ -476,7 +602,7 @@ export async function mount(container, state) {
   function frame() {
     if (destroyed) return;
     time += 0.016;
-    progress += (targetProgress - progress) * 0.09;
+    progress += (targetProgress - progress) * 0.065; // ultra-silky scroll interpolation
     progressBar.style.width = `${(progress * 100).toFixed(1)}%`;
     scrollCue.style.opacity = progress < 0.05 ? "0.9" : "0";
 
@@ -493,240 +619,223 @@ export async function mount(container, state) {
     const rect = stage.getBoundingClientRect();
     const w = Math.max(320, Math.round(rect.width || window.innerWidth));
     const h = Math.max(360, Math.round(rect.height || window.innerHeight));
-    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+    const dpr = Math.min(1.25, Math.max(1, window.devicePixelRatio || 1)); // crisp + zero lag!
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    if (!bgCanvas || bgW !== w || bgH !== h) {
+      bgCanvas = buildBackdropCanvas(w, h);
+      bgW = w; bgH = h;
     }
 
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const bg = ctx.createRadialGradient(w * 0.62, h * 0.5, 40, w * 0.62, h * 0.5, Math.max(w, h) * 0.85);
-    bg.addColorStop(0, "#0F221D");
-    bg.addColorStop(0.55, "#07100E");
-    bg.addColorStop(1, "#030706");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    // 1) Blit cached Milky Way galaxy nebula in 1 fast call
+    ctx.drawImage(bgCanvas, 0, 0, w, h);
 
-    const globeAlpha = smooth(seg(progress, 0.09, 0.21));
-    for (const st of stars) {
-      const sx = ((st.x * w - ptrX * 16 * st.r) % w + w) % w;
-      const sy = ((st.y * h - ptrY * 12 * st.r) % h + h) % h;
-      ctx.fillStyle = `rgba(195, 250, 224, ${(st.a * (0.4 + globeAlpha * 0.6)).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
-      ctx.fill();
+    const globeAlpha = smooth(seg(progress, 0.09, 0.22));
+
+    // 2) Twinkling stars with gentle parallax
+    for (let i = 0; i < stars.length; i++) {
+      const st = stars[i];
+      const sx = ((st.x * w - normX * 12 * st.r) % w + w) % w;
+      const sy = ((st.y * h - normY * 9 * st.r) % h + h) % h;
+      const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(time * st.speed + st.phase));
+      ctx.fillStyle = `rgba(${st.hue},${(tw * 0.72).toFixed(2)})`;
+      ctx.fillRect(sx, sy, st.r * 1.4, st.r * 1.4); // fillRect is way faster than arc()
     }
 
+    // 3) Strict non-overlapping safe zone so left HUD NEVER crushes the 3D Earth!
     const isMobile = w < 860;
-    const cx = isMobile ? w * 0.5 : w * 0.63 + ptrX * 14;
-    const cy = isMobile ? h * 0.34 : h * 0.52 + ptrY * 10;
-    const baseR = isMobile ? Math.min(w, h) * 0.34 : Math.min(w * 0.28, h * 0.40);
+    const hudRight = isMobile ? 0 : Math.min(430, w * 0.36) + 56;
+    const availW = isMobile ? w - 40 : Math.max(260, w - hudRight - 56);
+    const availH = isMobile ? h * 0.44 : h - 100;
+    const baseR = Math.min(availW * 0.41, availH * 0.42);
+    const cx = isMobile ? w * 0.5 : hudRight + availW * 0.5 + normX * 8;
+    const cy = isMobile ? h * 0.31 : h * 0.51 + normY * 6;
 
-    // Smooth camera choreography per act
-    const izmirT = smooth(seg(progress, 0.24, 0.31)) * (1 - smooth(seg(progress, 0.35, 0.41)));
-    const strataDive = smooth(seg(progress, 0.37, 0.44)) * (1 - smooth(seg(progress, 0.48, 0.55)));
-    const R = baseR * (0.45 + 0.55 * globeAlpha) * (1 + izmirT * 0.28 + strataDive * 0.20);
+    // Smooth camera choreography (zero sudden jumps!)
+    const izmirT = smooth(seg(progress, 0.22, 0.30)) * (1 - smooth(seg(progress, 0.34, 0.42)));
+    const strataDive = smooth(seg(progress, 0.36, 0.44)) * (1 - smooth(seg(progress, 0.48, 0.56)));
+    const R = baseR * (0.48 + 0.52 * globeAlpha) * (1 + izmirT * 0.16 + strataDive * 0.12);
 
-    const spinRate = (autoSpin && !dragging && izmirT < 0.3 && strataDive < 0.3) ? 8 : 0;
-    let cLon = 27.14 + time * spinRate;
-    let cLat = 24;
-
+    const spinSpeed = autoSpin && !draggingGlobe ? 7.5 : 0;
+    let targetLon = 27.14 + time * spinSpeed;
+    let targetLat = 22;
     if (izmirT > 0.01) {
-      const tPos = (beaconFocus === "max" && maxEvent) ? maxEvent : focus;
-      cLon = lerpAngle(cLon, tPos.lon, izmirT);
-      cLat = lerp(cLat, Math.max(-55, Math.min(55, tPos.lat)), izmirT);
+      const tp = beaconFocus === "max" && maxEvent ? maxEvent : focus;
+      targetLon = lerpAngle(targetLon, tp.lon, izmirT);
+      targetLat = lerp(targetLat, Math.max(-52, Math.min(52, tp.lat)), izmirT);
     }
     if (strataDive > 0.01) {
-      cLon = lerpAngle(cLon, topClusterCenter.lon, strataDive);
-      cLat = lerp(cLat, topClusterCenter.lat, strataDive);
+      targetLon = lerpAngle(targetLon, topClusterCenter.lon, strataDive);
+      targetLat = lerp(targetLat, topClusterCenter.lat, strataDive);
     }
-    if (act === 6 && apertureData && !dragging) {
-      const sel = apertureMode === "greedy" ? apertureData.greedy?.selected : apertureData.baseline?.selected;
-      if (sel && sel[0]) cLon = lerpAngle(cLon, sel[0].lon + time * 4, 0.38);
-    }
-    cLon += dragLon;
-    cLat = Math.max(-72, Math.min(72, cLat + dragLat));
+    camLon = lerpAngle(camLon, targetLon + dragLon, draggingGlobe ? 0.35 : 0.075);
+    camLat = lerp(camLat, Math.max(-70, Math.min(70, targetLat + dragLat)), draggingGlobe ? 0.35 : 0.075);
 
-    // ACT 1: Live Seismograph Trace
-    const waveAlpha = 1 - smooth(seg(progress, 0.11, 0.22));
+    // ACT 1: Seismograph needle wave
+    const waveAlpha = 1 - smooth(seg(progress, 0.11, 0.23));
     if (waveAlpha > 0.01) {
       const evs = getActiveEvents();
       ctx.save();
       ctx.globalAlpha = waveAlpha;
-      const lineY = isMobile ? h * 0.33 : h * 0.50;
-      const startX = isMobile ? w * 0.06 : w * 0.38;
-      const endX = w * 0.94;
-      ctx.strokeStyle = "rgba(120, 224, 172, 0.16)";
+      const lineY = isMobile ? h * 0.31 : h * 0.5;
+      const startX = isMobile ? 22 : hudRight;
+      const endX = w - 36;
+      ctx.strokeStyle = "rgba(120, 224, 172, 0.18)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(startX, lineY);
       ctx.lineTo(endX, lineY);
       ctx.stroke();
 
-      const drawP = Math.min(1, 0.2 + seg(progress, 0, 0.11) * 0.8);
-      const count = Math.max(2, Math.floor(evs.length * drawP));
+      const count = Math.max(2, Math.floor(evs.length * Math.min(1, 0.22 + seg(progress, 0, 0.11) * 0.78)));
       ctx.strokeStyle = magFilter === "strong" ? "#FFBD59" : "#64F4AC";
-      ctx.lineWidth = magFilter === "strong" ? 2.1 : 1.65;
+      ctx.lineWidth = magFilter === "strong" ? 2.1 : 1.7;
       ctx.beginPath();
-      let tipX = startX;
-      let tipY = lineY;
+      let tipX = startX, tipY = lineY;
       for (let i = 0; i < count; i++) {
         const u = i / Math.max(1, evs.length - 1);
-        const mag = Number(evs[i].mag ?? 4.5);
-        const amp = Math.pow(Math.max(0, mag - 4.2), 1.9) * (isMobile ? 13 : 20);
+        const amp = Math.pow(Math.max(0, Number(evs[i].mag ?? 4.5) - 4.2), 1.9) * (isMobile ? 12 : 18);
         const px = startX + u * (endX - startX);
         const py = lineY - Math.sin(i * 2.1 + time * 2.2) * amp;
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         tipX = px; tipY = py;
       }
       ctx.stroke();
-      const glow = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 22);
-      glow.addColorStop(0, "rgba(100, 244, 172, 0.95)");
-      glow.addColorStop(1, "rgba(100, 244, 172, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 22, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = "rgba(100, 244, 172, 0.28)";
+      ctx.beginPath(); ctx.arc(tipX, tipY, 14, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(tipX, tipY, 3, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
-    // ACTS 2–8: 3D Globe
+    // ACTS 2–8: 3D Earth Globe
     if (globeAlpha > 0.01) {
       ctx.save();
       ctx.globalAlpha = globeAlpha;
 
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R * 1.28);
-      halo.addColorStop(0, "rgba(86, 240, 166, 0.24)");
-      halo.addColorStop(0.55, "rgba(28, 118, 86, 0.10)");
-      halo.addColorStop(1, "rgba(3, 7, 6, 0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.28, 0, Math.PI * 2);
-      ctx.fill();
+      // Soft multi-ring atmosphere (fast — zero radial gradient allocation!)
+      ctx.strokeStyle = "rgba(86, 240, 166, 0.10)";
+      ctx.lineWidth = 22;
+      ctx.beginPath(); ctx.arc(cx, cy, R + 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(124, 242, 180, 0.16)";
+      ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(cx, cy, R + 2, 0, Math.PI * 2); ctx.stroke();
 
+      // Globe body
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      const ocean = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.3, R * 0.06, cx, cy, R);
-      ocean.addColorStop(0, "#17372F");
-      ocean.addColorStop(1, "#07110E");
-      ctx.fillStyle = ocean;
+      ctx.fillStyle = "#0C211D";
       ctx.fill();
-      ctx.strokeStyle = "rgba(124, 242, 180, 0.44)";
+      ctx.strokeStyle = "rgba(130, 245, 186, 0.50)";
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.clip();
 
-      // Graticule
+      // Fast graticule
       ctx.strokeStyle = "rgba(142, 182, 166, 0.10)";
-      ctx.lineWidth = 0.9;
+      ctx.lineWidth = 0.85;
       for (let lon = -180; lon < 180; lon += 30) {
         ctx.beginPath();
         let st = false;
-        for (let lat = -84; lat <= 84; lat += 8) {
-          const p = ortho(lon, lat, cLon, cLat, cx, cy, R);
-          if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else { ctx.lineTo(p.x, p.y); } } else st = false;
+        for (let lat = -84; lat <= 84; lat += 12) {
+          const p = ortho(lon, lat, camLon, camLat, cx, cy, R);
+          if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y); } else st = false;
         }
         ctx.stroke();
       }
       for (let lat = -60; lat <= 60; lat += 30) {
         ctx.beginPath();
         let st = false;
-        for (let lon = -180; lon <= 180; lon += 8) {
-          const p = ortho(lon, lat, cLon, cLat, cx, cy, R);
-          if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else { ctx.lineTo(p.x, p.y); } } else st = false;
+        for (let lon = -180; lon <= 180; lon += 12) {
+          const p = ortho(lon, lat, camLon, camLat, cx, cy, R);
+          if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y); } else st = false;
         }
         ctx.stroke();
       }
 
-      drawLand(ctx, worldMap, cLon, cLat, cx, cy, R, globeAlpha);
+      // Pre-simplified countries
+      ctx.fillStyle = "rgba(25, 56, 46, 0.94)";
+      ctx.strokeStyle = "rgba(116, 232, 172, 0.30)";
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < worldRings.length; i++) {
+        const ring = worldRings[i];
+        ctx.beginPath();
+        let st = false, any = false;
+        for (let j = 0; j < ring.length; j++) {
+          const p = ortho(ring[j][0], ring[j][1], camLon, camLat, cx, cy, R);
+          if (p.visible) { any = true; if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y); } else st = false;
+        }
+        if (any) { ctx.fill(); ctx.stroke(); }
+      }
 
-      // ACTS 5–6: ORBIT Real probability heat wave
+      // Pre-filtered ORBIT heat wave
       const heatAlpha = smooth(seg(progress, 0.48, 0.56)) * (1 - smooth(seg(progress, 0.72, 0.79)));
       if (heatAlpha > 0.02) {
-        const rec = currentOrbit();
-        const grid = rec?.grid;
-        if (grid?.values && grid?.lats && grid?.lons) {
-          for (let r = 0; r < grid.lats.length; r += 2) {
-            for (let c = 0; c < grid.lons.length; c += 2) {
-              const v = grid.values[r]?.[c];
-              if (v === undefined || v < 1.3) continue;
-              const p = ortho(grid.lons[c], grid.lats[r], cLon, cLat, cx, cy, R);
-              if (!p.visible) continue;
-              const a = Math.min(0.68, (v - 1.0) / 5.2) * p.depth * heatAlpha;
-              if (a < 0.04) continue;
-              ctx.fillStyle = orbitReplay === "revision_filtered"
-                ? `rgba(255, 195, 108, ${a.toFixed(3)})`
-                : `rgba(98, 250, 174, ${a.toFixed(3)})`;
-              ctx.beginPath();
-              ctx.arc(p.x, p.y, 4.5 + a * 9, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
+        const hpts = heatCache.get(currentOrbitKey()) || [];
+        const rgb = orbitReplay === "revision_filtered" ? "255,195,108" : "98,250,174";
+        for (let i = 0; i < hpts.length; i++) {
+          const hp = hpts[i];
+          const p = ortho(hp.lon, hp.lat, camLon, camLat, cx, cy, R);
+          if (!p.visible) continue;
+          const a = Math.min(0.62, (hp.v - 1.1) / 5.0) * p.depth * heatAlpha;
+          if (a < 0.05) continue;
+          ctx.fillStyle = `rgba(${rgb},${a.toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4 + a * 8, 0, Math.PI * 2); ctx.fill();
         }
       }
 
-      // Earthquake dots
+      // Earthquakes
       const strataBlend = smooth(seg(progress, 0.36, 0.43)) * (1 - smooth(seg(progress, 0.49, 0.56)));
       const evs = getActiveEvents();
       for (let i = 0; i < evs.length; i++) {
         const ev = evs[i];
-        const p = ortho(ev.lon, ev.lat, cLon, cLat, cx, cy, R);
+        const p = ortho(ev.lon, ev.lat, camLon, camLat, cx, cy, R);
         if (!p.visible) continue;
-        const mag = Number(ev.mag ?? 4.5);
-        let rad = Math.max(1.8, (mag - 3.6) * 2.0);
-        let color = `rgba(176, 248, 160, ${(0.35 + p.depth * 0.55).toFixed(2)})`;
-
+        let rad = Math.max(1.8, (Number(ev.mag ?? 4.5) - 3.6) * 1.9);
+        let color = `rgba(176,248,160,${(0.35 + p.depth * 0.55).toFixed(2)})`;
         if (strataBlend > 0.15) {
           const cid = memberClusterMap.get(ev.id);
           if (cid) {
-            const idx = Math.max(0, parseInt(cid.replace(/\D/g, ""), 10) - 1) % CLUSTER_COLORS.length;
-            color = CLUSTER_COLORS[idx];
-            rad += 1.6 * strataBlend;
+            color = CLUSTER_COLORS[Math.max(0, parseInt(cid.replace(/\D/g, ""), 10) - 1) % CLUSTER_COLORS.length];
+            rad += 1.5 * strataBlend;
           } else {
-            color = `rgba(128, 150, 140, ${(0.22 + (1 - strataBlend) * 0.35).toFixed(2)})`;
+            color = "rgba(128,150,140,0.28)";
           }
         } else if (heatAlpha > 0.2 || act >= 6) {
-          color = `rgba(255, 222, 130, ${(0.30 + p.depth * 0.45).toFixed(2)})`;
+          color = `rgba(255,222,130,${(0.32 + p.depth * 0.45).toFixed(2)})`;
         }
-
         ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
       }
 
-      // ACT 3: Geodesic arc from İzmir to nearest quake
+      // İzmir geodesic arc
       if (izmirT > 0.08 && nearestEvent) {
-        drawGreatArc(ctx, focus, nearestEvent, cLon, cLat, cx, cy, R, "#FFE082", izmirT * 0.92, 0.09, 2.0);
+        drawGreatArc(ctx, focus, nearestEvent, camLon, camLat, cx, cy, R, "#FFE082", izmirT * 0.92, 0.08, 2.0);
       }
 
-      // ACT 4: STRATA Constellation arcs
+      // STRATA constellation arcs
       if (strataBlend > 0.05 && clusterArcs.length) {
         for (let i = 0; i < clusterArcs.length; i++) {
-          const arc = clusterArcs[i];
-          drawGreatArc(ctx, arc.a, arc.b, cLon, cLat, cx, cy, R, arc.color, strataBlend * 0.72, 0.055);
+          drawGreatArc(ctx, clusterArcs[i].a, clusterArcs[i].b, camLon, camLat, cx, cy, R, clusterArcs[i].color, strataBlend * 0.72, 0.055);
         }
       }
 
       // İzmir beacon
-      const iz = ortho(focus.lon, focus.lat, cLon, cLat, cx, cy, R);
+      const iz = ortho(focus.lon, focus.lat, camLon, camLat, cx, cy, R);
       if (iz.visible) {
         const pr = 6 + Math.sin(time * 3.2) * 3;
-        ctx.strokeStyle = "rgba(255, 222, 128, 0.92)";
+        ctx.strokeStyle = "rgba(255,222,128,0.92)";
         ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(iz.x, iz.y, pr, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(iz.x, iz.y, pr, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = "#FFE082";
-        ctx.beginPath();
-        ctx.arc(iz.x, iz.y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(iz.x, iz.y, 3.2, 0, Math.PI * 2); ctx.fill();
         ctx.font = "600 11px system-ui, sans-serif";
         ctx.textAlign = "left";
         ctx.fillText("İzmir", iz.x + 10, iz.y + 3);
@@ -734,54 +843,97 @@ export async function mount(container, state) {
 
       ctx.restore();
 
-      // ACTS 7–8: Orbital Sensor Rings descending & staying lit in finale!
+      // Sensor rings (Acts 7–8)
       const apAlpha = smooth(seg(progress, 0.72, 0.80));
       if (apAlpha > 0.02 && apertureData) {
         const list = apertureMode === "greedy" ? (apertureData.greedy?.selected || []) : (apertureData.baseline?.selected || []);
         const ringCol = apertureMode === "greedy" ? "#5CF4A6" : "#FF9F5A";
-        const fillCol = apertureMode === "greedy" ? "rgba(92, 244, 166, 0.16)" : "rgba(255, 159, 90, 0.16)";
-        const descend = 1 + (1 - apAlpha) * 0.42;
-        const pulse = 1 + Math.sin(time * 2.8) * 0.11;
-
+        const fillCol = apertureMode === "greedy" ? "rgba(92,244,166,0.16)" : "rgba(255,159,90,0.16)";
+        const descend = 1 + (1 - apAlpha) * 0.40;
+        const pulse = 1 + Math.sin(time * 2.8) * 0.10;
         ctx.save();
         ctx.globalAlpha = apAlpha * globeAlpha;
         for (let i = 0; i < list.length; i++) {
-          const target = list[i];
+          const t = list[i];
           const sv = sensorVisuals[i];
-          if (!sv.init) { sv.lon = target.lon; sv.lat = target.lat; sv.init = true; }
-          sv.lon = lerpAngle(sv.lon, target.lon, 0.11);
-          sv.lat = lerp(sv.lat, target.lat, 0.11);
-
-          const p = ortho(sv.lon, sv.lat, cLon, cLat, cx, cy, R * descend);
+          if (!sv.init) { sv.lon = t.lon; sv.lat = t.lat; sv.init = true; }
+          sv.lon = lerpAngle(sv.lon, t.lon, 0.11);
+          sv.lat = lerp(sv.lat, t.lat, 0.11);
+          const p = ortho(sv.lon, sv.lat, camLon, camLat, cx, cy, R * descend);
           if (!p.visible) continue;
           const rr = Math.max(12, R * 0.088) * pulse;
-
-          if (descend > 1.03) {
-            const pg = ortho(sv.lon, sv.lat, cLon, cLat, cx, cy, R);
-            ctx.strokeStyle = "rgba(92, 244, 166, 0.35)";
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(pg.x, pg.y);
-            ctx.stroke();
-          }
-
           ctx.fillStyle = fillCol;
           ctx.strokeStyle = ringCol;
           ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
+          ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           ctx.fillStyle = "#FFFFFF";
           ctx.font = "bold 11px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
           ctx.fillText(String(i + 1), p.x, p.y);
         }
         ctx.restore();
       }
+    }
+
+    // 4) Interactive Floating Cosmic Orbs — hover pushes them, drag & FLING throws them off-screen!
+    for (let i = 0; i < drifters.length; i++) {
+      const orb = drifters[i];
+      if (orb.respawn > 0) {
+        orb.respawn -= 0.016;
+        if (orb.respawn <= 0) {
+          orb.init = false;
+          orb.trail.length = 0;
+        }
+        continue;
+      }
+      const homeAng = orb.homeAngle + time * orb.speed;
+      const hx = cx + Math.cos(homeAng) * Math.max(90, R * orb.homeDist);
+      const hy = cy + Math.sin(homeAng) * Math.max(70, R * orb.homeDist * 0.72);
+      if (!orb.init) { orb.x = hx; orb.y = hy; orb.vx = 0; orb.vy = 0; orb.init = true; }
+
+      if (orb !== draggedOrb) {
+        // Gentle spring back toward orbital home
+        orb.vx += (hx - orb.x) * 0.0045;
+        orb.vy += (hy - orb.y) * 0.0045;
+        // Cursor repulsion so hovering playfully pushes them away!
+        const dx = orb.x - ptrX;
+        const dy = orb.y - ptrY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1 && dist < 95) {
+          const force = (1 - dist / 95) * 1.45;
+          orb.vx += (dx / dist) * force;
+          orb.vy += (dy / dist) * force;
+        }
+        orb.vx *= 0.96;
+        orb.vy *= 0.96;
+        orb.x += orb.vx;
+        orb.y += orb.vy;
+
+        // If flung off-screen, respawn smoothly after 2.2s
+        if (orb.x < -120 || orb.x > w + 120 || orb.y < -120 || orb.y > h + 120) {
+          orb.respawn = 2.2;
+          continue;
+        }
+      }
+
+      // Glowing velocity trail
+      orb.trail.push([orb.x, orb.y]);
+      if (orb.trail.length > 8) orb.trail.shift();
+      if (orb.trail.length > 1) {
+        ctx.strokeStyle = orb.color;
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = Math.max(1.2, orb.r * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(orb.trail[0][0], orb.trail[0][1]);
+        for (let k = 1; k < orb.trail.length; k++) ctx.lineTo(orb.trail[k][0], orb.trail[k][1]);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.fillStyle = orb.color;
+      ctx.beginPath(); ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath(); ctx.arc(orb.x, orb.y, orb.r * 0.42, 0, Math.PI * 2); ctx.fill();
     }
 
     rafId = requestAnimationFrame(frame);
@@ -791,6 +943,7 @@ export async function mount(container, state) {
 
   cleanupFn = () => {
     destroyed = true;
+    clearTimeout(hudTimer);
     if (rafId !== null) cancelAnimationFrame(rafId);
     window.removeEventListener("scroll", updateScrollTarget);
     window.removeEventListener("pointermove", onPointerMove);
