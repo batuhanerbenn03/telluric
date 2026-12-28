@@ -5,9 +5,9 @@
  */
 
 :root {
-  --font-display: "Bahnschrift", "SF Pro Display", "Avenir Next", "Segoe UI Variable Display", system-ui, sans-serif;
-  --font-sans: "Segoe UI Variable Text", "SF Pro Text", "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "Cascadia Code", "SF Mono", "JetBrains Mono", "Consolas", ui-monospace, monospace;
+  --font-display: "Bahnschrift", "DIN Alternate", "Avenir Next", "Franklin Gothic Medium", sans-serif;
+  --font-sans: "Trebuchet MS", "Avenir", "Segoe UI Variable Text", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace;
   --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
   --glass-bg: rgba(14, 24, 21, 0.66);
   --glass-bg-strong: rgba(11, 20, 17, 0.80);
@@ -21,8 +21,12 @@
   --radius-ctrl: 14px;
 }
 
+html, body, button, input, select, textarea {
+  font-family: var(--font-sans) !important;
+}
+
 body {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans) !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background:
