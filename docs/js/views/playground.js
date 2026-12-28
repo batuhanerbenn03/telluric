@@ -25,15 +25,15 @@ const CITIES = [
 ];
 
 const VELOCITY_MODELS = [
-  { id: "crust", label: "Standart Üst Kabuk (Vp 6,0 · Vs 3,5 km/s)", vp: 6.0, vs: 3.5 },
-  { id: "basin", label: "Alüvyon / Yumuşak Zemin (Vp 4,5 · Vs 2,4 km/s)", vp: 4.5, vs: 2.4 },
-  { id: "rock", label: "Sert Kaya / Litosfer (Vp 7,0 · Vs 4,1 km/s)", vp: 7.0, vs: 4.1 }
+  { id: "crust", label: "Normal zemin (standart)", vp: 6.0, vs: 3.5 },
+  { id: "basin", label: "Yumuşak zemin (daha yavaş)", vp: 4.5, vs: 2.4 },
+  { id: "rock", label: "Sert kaya (daha hızlı)", vp: 7.0, vs: 4.1 }
 ];
 
 const LATENCY_PRESETS = [
-  { id: "2", label: "Hızlı İstasyon (2 s gecikme)", sec: 2 },
-  { id: "5", label: "Standart Ağ (5 s gecikme)", sec: 5 },
-  { id: "10", label: "Geniş Aralık Ağ (10 s gecikme)", sec: 10 }
+  { id: "2", label: "Çok hızlı cihaz (2 sn)", sec: 2 },
+  { id: "5", label: "Normal cihaz (5 sn)", sec: 5 },
+  { id: "10", label: "Yavaş ağ (10 sn)", sec: 10 }
 ];
 
 const REGIONS = [
@@ -161,16 +161,16 @@ export async function mount(container, state) {
   // Header
   const header = createElement("header", { className: "view-header" }, [
     createElement("div", { className: "view-hero" }, [
-      createElement("span", { className: "eyebrow", textContent: "TELLURIC · ANALİZ LABORATUVARI" }),
-      createElement("h1", { className: "view-title", textContent: "Erken uyarı ufku ve nicel sismoloji." }),
+      createElement("span", { className: "eyebrow", textContent: "ANALİZ LAB" }),
+      createElement("h1", { className: "view-title", textContent: "Deprem dalgası ne kadar sürede ulaşır?" }),
       createElement("p", {
         className: "view-lead",
-        textContent: "Üstte interaktif P/S dalga simülatörü açık gelir; tüm diğer bilimsel modüller yer kaplamaması için açılır-kapanır liste halindedir."
+        textContent: "Bir deprem ve şehir seç, dalgayı başlat. Diğer araçlar alttaki kısa listede kapalı durur."
       })
     ]),
     createElement("div", { className: "row", style: "flex-wrap:wrap;gap:8px;" }, [
-      createElement("button", { type: "button", className: "btn btn-primary", textContent: "JSON Özet İndir", onClick: () => downloadSummaryJson() }),
-      createElement("button", { type: "button", className: "btn", textContent: "PDF / Yazdır", onClick: () => window.print() })
+      createElement("button", { type: "button", className: "btn btn-primary", textContent: "Özeti İndir", onClick: () => downloadSummaryJson() }),
+      createElement("button", { type: "button", className: "btn", textContent: "Yazdır / PDF", onClick: () => window.print() })
     ])
   ]);
 
@@ -227,8 +227,8 @@ export async function mount(container, state) {
     const m = getPsMetrics();
     if (!m) { psSummary.textContent = "Veri bekleniyor…"; return; }
     psSummary.textContent = m.blindZone
-      ? `KÖR BÖLGE (≤${Math.round(m.blindRadiusKm)} km) · ${psTarget.name}: ${formatDistanceKm(m.d, 1)} · t_P=${m.tP.toFixed(1)}s · t_S=${m.tS.toFixed(1)}s · Net uyarı: 0,0 s`
-      : `${psTarget.name} (${formatDistanceKm(m.d, 0)}) · t_P: ${m.tP.toFixed(1)}s · t_S: ${m.tS.toFixed(1)}s · Ham (S−P): +${m.rawWarn.toFixed(1)}s · Net Uyarı: +${m.netWarn.toFixed(1)}s`;
+      ? `Çok yakın (≤${Math.round(m.blindRadiusKm)} km): sarsıntı uyarı gelmeden başlar.`
+      : `${psTarget.name} (${formatDistanceKm(m.d, 0)}): ilk dalga ${m.tP.toFixed(0)} sn, güçlü dalga ${m.tS.toFixed(0)} sn · Hazırlık süresi: ${m.netWarn.toFixed(0)} sn`;
   }
 
   function drawPsFrame() {
@@ -324,15 +324,15 @@ export async function mount(container, state) {
   });
 
   const psControls = createElement("div", { className: "pg-ctrl-grid" }, [
-    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Kaynak Deprem" }), eqSelect]),
-    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Hedef Şehir" }), citySelect]),
-    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Yer / Hız Modeli" }), modelSelect]),
-    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Alet & Ağ Gecikmesi" }), latSelect])
+    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Deprem" }), eqSelect]),
+    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Şehir" }), citySelect]),
+    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Zemin türü" }), modelSelect]),
+    createElement("label", { className: "pg-field" }, [createElement("span", { textContent: "Cihaz hızı" }), latSelect])
   ]);
 
   const psHero = createElement("section", { className: "panel stack", style: "gap:12px;" }, [
     createElement("div", { className: "row-between", style: "flex-wrap:wrap;gap:8px;" }, [
-      createElement("span", { className: "panel-label", textContent: "P / S DALGASI ERKEN UYARI UFKU SİMÜLATÖRÜ" }),
+      createElement("span", { className: "panel-label", textContent: "ERKEN UYARI SİMÜLATÖRÜ" }),
       psPlayBtn
     ]),
     psControls,
@@ -407,8 +407,8 @@ export async function mount(container, state) {
   sensorBtn.addEventListener("click", () => { showSensors = !showSensors; sensorBtn.textContent = `Sensör Ağı: ${showSensors ? "Açık" : "Kapalı"}`; drawMainMap(); });
 
   const foldMap = makeFold(
-    "01 · Zamansal Oynatma, Levha Sınırları & N−k Ağ Dayanıklılığı",
-    `${events.length} kayıt`,
+    "01 · Zaman Çubuğu, Fay Sınırları ve Sensör Arızası",
+    `${events.length} deprem`,
     createElement("div", { className: "stack", style: "gap:10px;" }, [
       createElement("div", { className: "row", style: "flex-wrap:wrap;gap:6px;" }, [
         playBtn, plateBtn, sensorBtn,
@@ -447,7 +447,7 @@ export async function mount(container, state) {
       ctx.fill();
     }
   }
-  const foldGR = makeFold("02 · Gutenberg-Richter Frekans-Büyüklük Yasası", gr ? `b = ${gr.bValue.toFixed(2).replace(".", ",")}` : "—", grCanvas, false, drawGR);
+  const foldGR = makeFold("02 · Büyük ve Küçük Deprem Oranı", gr ? `b = ${gr.bValue.toFixed(2).replace(".", ",")}` : "—", grCanvas, false, drawGR);
 
   // 03 Seismic Moment & Energy
   const energyOut = createElement("div", { className: "pg-highlight mono" });
@@ -456,12 +456,12 @@ export async function mount(container, state) {
   function updateEnergy() {
     const big = Math.max(Number(magASl.value), Number(magBSl.value));
     const small = Math.min(Number(magASl.value), Number(magBSl.value));
-    energyOut.textContent = `M ${big.toFixed(1)} vs M ${small.toFixed(1)} → ${formatInteger(Math.round(seismicEnergyJ(big) / seismicEnergyJ(small)))}× enerji · E_s = ${formatSci(seismicEnergyJ(big))} J · M₀ = ${formatSci(seismicMomentNm(big))} N·m`;
+    energyOut.textContent = `M ${big.toFixed(1)}, M ${small.toFixed(1)}’e göre yaklaşık ${formatInteger(Math.round(seismicEnergyJ(big) / seismicEnergyJ(small)))} kat daha güçlü!`;
   }
   magASl.addEventListener("input", updateEnergy); magBSl.addEventListener("input", updateEnergy); updateEnergy();
-  const foldEnergy = makeFold("03 · Sismik Moment (M₀) ve Enerji (E_s) Hesaplayıcı", formatSci(totalEnergy) + " J", createElement("div", { className: "stack", style: "gap:8px;" }, [
-    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Referans Mw:" }), magASl]),
-    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Kıyas Mw:" }), magBSl]),
+  const foldEnergy = makeFold("03 · Enerji Karşılaştırıcı", "Kaç kat güçlü?", createElement("div", { className: "stack", style: "gap:8px;" }, [
+    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Küçük:" }), magASl]),
+    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Büyük:" }), magBSl]),
     energyOut
   ]));
 
@@ -479,15 +479,15 @@ export async function mount(container, state) {
       ctx.beginPath(); ctx.arc(x, y, 2.3, 0, Math.PI * 2); ctx.fill();
     }
   }
-  const foldDepth = makeFold("04 · Wadati-Benioff Derinlik Kesiti (0–700 km)", `${shallowCount}/${interCount}/${deepCount}`, depthCanvas, false, drawDepthSection);
+  const foldDepth = makeFold("04 · Yeraltı Derinlik Görünümü (0–700 km)", `${shallowCount}/${interCount}/${deepCount}`, depthCanvas, false, drawDepthSection);
 
   // 05 Omori Aftershocks
   const aftershocks = maxEv
     ? events.filter((e) => e.id !== maxEv.id && e.time_ms > maxEv.time_ms && haversineKm(e.lat, e.lon, maxEv.lat, maxEv.lon) <= 350)
     : [];
-  const foldOmori = makeFold("05 · Omori Artçı Şok Dizisi", `${aftershocks.length} takip kaydı`, createElement("p", {
+  const foldOmori = makeFold("05 · Artçı Deprem Sayısı", `${aftershocks.length} kayıt`, createElement("p", {
     className: "muted", style: "margin:0;font-size:0.88rem;",
-    textContent: maxEv ? `Ana şok: ${maxEv.place || maxEv.id} (${formatMagnitude(maxEv.mag)}) sonrası 350 km çevresinde ${aftershocks.length} takip depremi kaydedildi.` : "Veri yok."
+    textContent: maxEv ? `En büyük depremden (${maxEv.place || maxEv.id}, ${formatMagnitude(maxEv.mag)}) sonra yakında ${aftershocks.length} deprem daha oldu.` : "Veri yok."
   }));
 
   // 06 Regional Matrix
@@ -510,7 +510,7 @@ export async function mount(container, state) {
       ]);
     }))
   ]);
-  const foldRegion = makeFold("06 · Bölgesel Sismisite Matrisi", "4 bölge", regionTable);
+  const foldRegion = makeFold("06 · Bölgeleri Karşılaştır", "4 bölge", regionTable);
 
   // 07 Reproducible Python Script
   const pySnippet = [
@@ -521,7 +521,7 @@ export async function mount(container, state) {
     "b_mle = math.log10(math.e) / (sum(mags)/len(mags) - 4.45)",
     'print(f"n={len(mags)}, Aki MLE b-value={b_mle:.3f}")'
   ].join("\n");
-  const foldPy = makeFold("07 · Yeniden Üretilebilir Python Kodu", "USGS canlı", createElement("div", { className: "stack", style: "gap:8px;" }, [
+  const foldPy = makeFold("07 · Python Kodu (İsteğe Bağlı)", "Kopyala", createElement("div", { className: "stack", style: "gap:8px;" }, [
     createElement("button", { type: "button", className: "btn btn-sm", style: "align-self:flex-start;", textContent: "Kodu Kopyala", onClick: (e) => {
       navigator.clipboard?.writeText(pySnippet); e.currentTarget.textContent = "Kopyalandı";
     } }),
