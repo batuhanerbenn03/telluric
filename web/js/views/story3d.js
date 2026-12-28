@@ -62,29 +62,92 @@ function compileWorldRings(worldMap) {
   return out;
 }
 
-/** Pre-render Milky Way galaxy nebula & ambient star dust once onto an offscreen canvas */
+/**
+ * Real Harvard spectral classification (O, B, A, F, G, K, M) blackbody sRGB colors
+ * (Vendian / Mitchell Charity spectrophotometric values).
+ */
+const STAR_SPECTRA = [
+  { cls: "O", rgb: "155,176,255", weight: 2 },  // #9bb0ff (≥30,000 K)
+  { cls: "B", rgb: "170,191,255", weight: 6 },  // #aabfff (10,000–30,000 K)
+  { cls: "A", rgb: "202,215,255", weight: 14 }, // #cad7ff (7,500–10,000 K)
+  { cls: "F", rgb: "248,247,255", weight: 20 }, // #f8f7ff (6,000–7,500 K)
+  { cls: "G", rgb: "255,244,234", weight: 24 }, // #fff4ea (5,000–6,000 K, Sun)
+  { cls: "K", rgb: "255,210,161", weight: 20 }, // #ffd2a1 (3,500–5,000 K)
+  { cls: "M", rgb: "255,204,111", weight: 14 }  // #ffcc6f (2,000–3,500 K)
+];
+
+function pickSpectrum(seed) {
+  const roll = Math.abs(seed * 100) % 100;
+  let acc = 0;
+  for (const s of STAR_SPECTRA) {
+    acc += s.weight;
+    if (roll < acc) return s;
+  }
+  return STAR_SPECTRA[4];
+}
+
+/** Pre-render a realistic Airy-disk star sprite (hot white core + spectral halo + optional 4-point diffraction spikes) */
+function buildStarSprite(rgb, size, spikes = false) {
+  const off = document.createElement("canvas");
+  off.width = size;
+  off.height = size;
+  const ctx = off.getContext("2d");
+  const c = size / 2;
+
+  // Soft outer spectral halo
+  const halo = ctx.createRadialGradient(c, c, 0, c, c, c);
+  halo.addColorStop(0, "rgba(255,255,255,1)");
+  halo.addColorStop(0.14, "rgba(255,255,255,0.92)");
+  halo.addColorStop(0.28, `rgba(${rgb},0.55)`);
+  halo.addColorStop(0.62, `rgba(${rgb},0.12)`);
+  halo.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(c, c, c, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ultra-delicate 4-point telescope diffraction spikes for bright stars
+  if (spikes) {
+    ctx.save();
+    ctx.translate(c, c);
+    for (let k = 0; k < 2; k++) {
+      const grad = ctx.createLinearGradient(-c, 0, c, 0);
+      grad.addColorStop(0, `rgba(${rgb},0)`);
+      grad.addColorStop(0.42, `rgba(${rgb},0.28)`);
+      grad.addColorStop(0.5, "rgba(255,255,255,0.88)");
+      grad.addColorStop(0.58, `rgba(${rgb},0.28)`);
+      grad.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(-c, -0.7, c * 2, 1.4);
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.restore();
+  }
+  return off;
+}
+
+/** Pre-render a realistic dark-sky Milky Way band (neutral silver/slate/warm galactic dust) */
 function buildBackdropCanvas(w, h) {
   const off = document.createElement("canvas");
   off.width = Math.max(1, w);
   off.height = Math.max(1, h);
   const ctx = off.getContext("2d");
 
-  const bg = ctx.createRadialGradient(w * 0.68, h * 0.48, 30, w * 0.62, h * 0.5, Math.max(w, h) * 0.92);
-  bg.addColorStop(0, "#102421");
-  bg.addColorStop(0.45, "#071110");
-  bg.addColorStop(1, "#020506");
+  const bg = ctx.createRadialGradient(w * 0.68, h * 0.48, 30, w * 0.62, h * 0.5, Math.max(w, h) * 0.94);
+  bg.addColorStop(0, "#0A0E16");
+  bg.addColorStop(0.5, "#05070B");
+  bg.addColorStop(1, "#010204");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Diagonal Milky Way nebula band
+  // Subtle realistic diagonal Milky Way dust glow
   ctx.save();
-  ctx.translate(w * 0.52, h * 0.44);
+  ctx.translate(w * 0.52, h * 0.46);
   ctx.rotate(-0.42);
   const clouds = [
-    { x: -w * 0.25, y: 0, rx: w * 0.52, ry: h * 0.14, c: "rgba(54, 138, 128, 0.11)" },
-    { x: w * 0.08, y: -12, rx: w * 0.44, ry: h * 0.16, c: "rgba(92, 118, 198, 0.09)" },
-    { x: w * 0.28, y: 18, rx: w * 0.34, ry: h * 0.12, c: "rgba(86, 224, 162, 0.09)" },
-    { x: -w * 0.05, y: 20, rx: w * 0.28, ry: h * 0.08, c: "rgba(182, 240, 220, 0.06)" }
+    { x: -w * 0.24, y: 0, rx: w * 0.55, ry: h * 0.14, c: "rgba(154, 170, 198, 0.08)" },
+    { x: w * 0.06, y: -8, rx: w * 0.42, ry: h * 0.12, c: "rgba(214, 198, 174, 0.075)" },
+    { x: w * 0.26, y: 12, rx: w * 0.34, ry: h * 0.10, c: "rgba(176, 186, 212, 0.06)" }
   ];
   for (const cl of clouds) {
     ctx.save();
@@ -98,15 +161,17 @@ function buildBackdropCanvas(w, h) {
     ctx.fill();
     ctx.restore();
   }
-  // Tiny dense Milky Way dust specks
-  for (let i = 0; i < 240; i++) {
+
+  // Dense pinprick background starfield in real spectral colors
+  for (let i = 0; i < 360; i++) {
     const u = ((Math.sin(i * 91.7 + 13.3) * 43758.5453) % 1 + 1) % 1;
     const v = ((Math.sin(i * 213.1 + 77.9) * 19341.1234) % 1 + 1) % 1;
     const px = (u - 0.5) * w * 1.45;
-    const py = (v - 0.5) * Math.pow(v - 0.5, 2) * h * 0.9 + (v - 0.5) * h * 0.26;
-    const sz = 0.5 + (i % 3) * 0.45;
-    const al = 0.12 + (i % 7) * 0.055;
-    ctx.fillStyle = i % 5 === 0 ? `rgba(176, 252, 214, ${al})` : `rgba(218, 232, 255, ${al})`;
+    const py = (v - 0.5) * Math.pow(v - 0.5, 2) * h * 0.95 + (v - 0.5) * h * 0.32;
+    const sp = pickSpectrum(((Math.sin(i * 41.3) * 1000) % 1 + 1) % 1);
+    const sz = 0.55 + (i % 3) * 0.32;
+    const al = 0.18 + (i % 7) * 0.07;
+    ctx.fillStyle = `rgba(${sp.rgb},${al.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(px, py, sz, 0, Math.PI * 2);
     ctx.fill();
@@ -170,28 +235,40 @@ export async function mount(container, state) {
     if (d !== null && (nearestDist === null || d < nearestDist)) { nearestDist = d; nearestEvent = ev; }
   }
 
-  // Twinkling cosmic stars
-  const stars = Array.from({ length: 120 }, (_, i) => ({
-    x: ((Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1,
-    y: ((Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1 + 1) % 1,
-    r: 0.7 + (i % 4) * 0.42,
-    speed: 1.1 + (i % 7) * 0.42,
-    phase: i * 1.37,
-    hue: i % 6 === 0 ? "170,255,215" : i % 5 === 0 ? "185,215,255" : "240,250,255"
-  }));
+  // Pre-rendered realistic Harvard spectral star sprites (tiny & bright spiked)
+  const starSpritesSmall = STAR_SPECTRA.map((s) => buildStarSprite(s.rgb, 20, false));
+  const starSpritesSpike = STAR_SPECTRA.map((s) => buildStarSprite(s.rgb, 44, true));
 
-  // 18 interactive floating space/seismic orbs you can push, drag & FLING off-screen!
-  const drifters = Array.from({ length: 18 }, (_, i) => {
-    const angle = (i / 18) * Math.PI * 2;
+  // Twinkling cosmic stars with real astronomical spectral distribution
+  const stars = Array.from({ length: 140 }, (_, i) => {
+    const seed = ((Math.sin(i * 41.3 + 7.7) * 1000) % 1 + 1) % 1;
+    const spIdx = STAR_SPECTRA.indexOf(pickSpectrum(seed));
+    const isBright = i % 11 === 0;
+    return {
+      x: ((Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1,
+      y: ((Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1 + 1) % 1,
+      drawSize: isBright ? 18 + (i % 3) * 6 : 6 + (i % 3) * 3,
+      sprite: isBright ? starSpritesSpike[spIdx] : starSpritesSmall[spIdx],
+      speed: 0.9 + (i % 7) * 0.35,
+      phase: i * 1.37
+    };
+  });
+
+  // 16 interactive realistic floating star-comets (true white/blue-white/ivory/amber spectra)
+  const drifters = Array.from({ length: 16 }, (_, i) => {
+    const angle = (i / 16) * Math.PI * 2;
     const dist = 1.24 + (i % 4) * 0.19;
+    const spIdx = [2, 3, 4, 5, 1, 4, 3, 6][i % 8];
+    const sp = STAR_SPECTRA[spIdx];
     return {
       homeAngle: angle,
       homeDist: dist,
-      speed: 0.12 + (i % 5) * 0.04,
+      speed: 0.10 + (i % 5) * 0.035,
       x: 0, y: 0, vx: 0, vy: 0,
       init: false,
-      r: 4 + (i % 4) * 2.2,
-      color: i % 3 === 0 ? "#64F4AC" : i % 3 === 1 ? "#8CD8FF" : "#FFE082",
+      r: 13 + (i % 3) * 5,
+      color: `rgb(${sp.rgb})`,
+      sprite: starSpritesSpike[spIdx],
       trail: [],
       respawn: 0
     };
@@ -639,15 +716,18 @@ export async function mount(container, state) {
 
     const globeAlpha = smooth(seg(progress, 0.09, 0.22));
 
-    // 2) Twinkling stars with gentle parallax
+    // 2) Twinkling realistic Airy-disk & diffraction-spike stars with gentle parallax
     for (let i = 0; i < stars.length; i++) {
       const st = stars[i];
-      const sx = ((st.x * w - normX * 12 * st.r) % w + w) % w;
-      const sy = ((st.y * h - normY * 9 * st.r) % h + h) % h;
-      const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(time * st.speed + st.phase));
-      ctx.fillStyle = `rgba(${st.hue},${(tw * 0.72).toFixed(2)})`;
-      ctx.fillRect(sx, sy, st.r * 1.4, st.r * 1.4); // fillRect is way faster than arc()
+      const parallax = st.drawSize > 14 ? 14 : 6;
+      const sx = ((st.x * w - normX * parallax) % w + w) % w;
+      const sy = ((st.y * h - normY * parallax * 0.75) % h + h) % h;
+      const tw = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(time * st.speed + st.phase));
+      ctx.globalAlpha = tw;
+      const half = st.drawSize * 0.5;
+      ctx.drawImage(st.sprite, sx - half, sy - half, st.drawSize, st.drawSize);
     }
+    ctx.globalAlpha = 1;
 
     // 3) Strict non-overlapping safe zone so left HUD NEVER crushes the 3D Earth!
     const isMobile = w < 860;
@@ -916,13 +996,13 @@ export async function mount(container, state) {
         }
       }
 
-      // Glowing velocity trail
+      // Subtle real-star tail streak when moving fast
       orb.trail.push([orb.x, orb.y]);
-      if (orb.trail.length > 8) orb.trail.shift();
+      if (orb.trail.length > 9) orb.trail.shift();
       if (orb.trail.length > 1) {
         ctx.strokeStyle = orb.color;
-        ctx.globalAlpha = 0.28;
-        ctx.lineWidth = Math.max(1.2, orb.r * 0.45);
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(orb.trail[0][0], orb.trail[0][1]);
         for (let k = 1; k < orb.trail.length; k++) ctx.lineTo(orb.trail[k][0], orb.trail[k][1]);
@@ -930,10 +1010,8 @@ export async function mount(container, state) {
         ctx.globalAlpha = 1;
       }
 
-      ctx.fillStyle = orb.color;
-      ctx.beginPath(); ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.beginPath(); ctx.arc(orb.x, orb.y, orb.r * 0.42, 0, Math.PI * 2); ctx.fill();
+      const dsz = orb.r * 2.1;
+      ctx.drawImage(orb.sprite, orb.x - dsz * 0.5, orb.y - dsz * 0.5, dsz, dsz);
     }
 
     rafId = requestAnimationFrame(frame);
