@@ -1,63 +1,97 @@
 /**
- * TELLURIC — Interactive 3D Scrollytelling Experience (#/story)
- * Pure Canvas 2D Orthographic 3D Earth Globe (zero WebGL failures, zero CDN deps, 60fps).
- * Uses 100% real USGS events (SRC-01), Natural Earth 110m (SRC-04), STRATA, ORBIT, and APERTURE data.
+ * TELLURIC — "SİSMOGRAF" Continuous Scroll-Driven 3D Story (#/story)
+ * One continuous canvas, 5 cinematic acts (progress 0.0 → 1.0):
+ *   Act 1 (0.00–0.20): Live Seismograph Needle draws 488 real USGS earthquakes
+ *   Act 2 (0.20–0.40): The wave curls up into a 3D Rotating Earth + İzmir beacon
+ *   Act 3 (0.40–0.60): STRATA — Great-circle arcs link real clusters into constellations
+ *   Act 4 (0.60–0.80): ORBIT — Real vMF heat wave glows; held-out test stars drop (6,1× vs 5,0×)
+ *   Act 5 (0.80–1.00): APERTURE — 8 satellite lens rings descend from orbit & sweep the globe
+ *
+ * Pure Canvas 2D (zero WebGL failures, zero CDN deps, 60fps). 100% real project data.
  */
 import { createElement, formatDistanceKm, formatInteger, formatPercent, haversineKm } from "../format.js";
 import { runAperture, runOrbit, runStrata } from "../api.js";
 
 const DEG = Math.PI / 180;
-const CLUSTER_COLORS = ["#66F0A8", "#5CC8FF", "#FFBD59", "#FF7A90", "#C19CFF", "#7CE8D8", "#FFD166", "#80ED99"];
+const CLUSTER_COLORS = ["#64F4AC", "#57C7FF", "#FFBD59", "#FF7A95", "#C4A0FF", "#6BE8D8", "#FFD166", "#8CF09E"];
 
-function orthoProject(lonDeg, latDeg, cLon, cLat, cx, cy, R) {
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+function seg(p, a, b) { return clamp01((p - a) / Math.max(0.0001, b - a)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function lerpAngle(a, b, t) {
+  const diff = ((b - a + 540) % 360) - 180;
+  return a + diff * t;
+}
+
+function ortho(lonDeg, latDeg, cLon, cLat, cx, cy, R) {
   const lam = lonDeg * DEG;
   const phi = latDeg * DEG;
   const lam0 = cLon * DEG;
   const phi0 = cLat * DEG;
   const dLam = lam - lam0;
   const cosC = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(dLam);
-  const x = cx + R * Math.cos(phi) * Math.sin(dLam);
-  const y = cy - R * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(dLam));
-  return { x, y, visible: cosC >= 0, depth: cosC };
+  return {
+    x: cx + R * Math.cos(phi) * Math.sin(dLam),
+    y: cy - R * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(dLam)),
+    visible: cosC >= 0,
+    depth: cosC
+  };
 }
 
-function shortestAngleLerp(a, b, t) {
-  let diff = ((b - a + 540) % 360) - 180;
-  return a + diff * t;
-}
-
-function drawWorldRings(ctx, worldMap, cLon, cLat, cx, cy, R) {
-  const features = worldMap?.features || [];
-  ctx.fillStyle = "rgba(31, 62, 52, 0.92)";
-  ctx.strokeStyle = "rgba(116, 224, 168, 0.28)";
-  ctx.lineWidth = 0.8;
-
-  for (const feat of features) {
-    const geom = feat?.geometry;
-    if (!geom) continue;
-    const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
+function drawLand(ctx, worldMap, cLon, cLat, cx, cy, R, alpha) {
+  if (!worldMap?.features || alpha <= 0.01) return;
+  ctx.save();
+  ctx.fillStyle = `rgba(25, 52, 44, ${(0.92 * alpha).toFixed(3)})`;
+  ctx.strokeStyle = `rgba(110, 232, 170, ${(0.32 * alpha).toFixed(3)})`;
+  ctx.lineWidth = 0.85;
+  for (const feat of worldMap.features) {
+    const g = feat?.geometry;
+    if (!g) continue;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
     for (const poly of polys) {
       const ring = poly[0];
       if (!ring || ring.length < 3) continue;
       ctx.beginPath();
       let started = false;
-      let anyVisible = false;
+      let any = false;
       for (let i = 0; i < ring.length; i++) {
-        const [lon, lat] = ring[i];
-        const p = orthoProject(lon, lat, cLon, cLat, cx, cy, R);
+        const p = ortho(ring[i][0], ring[i][1], cLon, cLat, cx, cy, R);
         if (p.visible) {
-          anyVisible = true;
+          any = true;
           if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
         } else {
           started = false;
         }
       }
-      if (anyVisible) {
-        ctx.fill();
-        ctx.stroke();
-      }
+      if (any) { ctx.fill(); ctx.stroke(); }
     }
   }
+  ctx.restore();
+}
+
+function drawGreatArc(ctx, a, b, cLon, cLat, cx, cy, R, color, alpha, lift) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  let started = false;
+  const steps = 12;
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const lon = lerpAngle(a.lon, b.lon, t);
+    const lat = lerp(a.lat, b.lat, t);
+    const arcLift = Math.sin(t * Math.PI) * lift;
+    const p = ortho(lon, lat, cLon, cLat, cx, cy, R * (1 + arcLift));
+    if (p.visible) {
+      if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
+    } else {
+      started = false;
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 let cleanupFn = null;
@@ -65,7 +99,8 @@ let cleanupFn = null;
 export async function mount(container, state) {
   unmount();
 
-  const events = Array.isArray(state.catalog?.events) ? state.catalog.events : [];
+  const rawEvents = Array.isArray(state.catalog?.events) ? state.catalog.events : [];
+  const events = [...rawEvents].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
   const worldMap = state.worldMap || null;
   const focus = state.focusCity
     ? { lat: Number(state.focusCity.latitude ?? state.focusCity.lat ?? 38.4237), lon: Number(state.focusCity.longitude ?? state.focusCity.lon ?? 27.1428), name: "İzmir" }
@@ -77,106 +112,57 @@ export async function mount(container, state) {
     if (d !== null && (nearestDist === null || d < nearestDist)) nearestDist = d;
   }
 
-  // Interactive story state
-  let chapter = 0;
-  let strataMode = "balanced"; // "narrow" | "balanced" | "wide"
-  let orbitMode = "origin";    // "origin" | "revision_filtered"
-  let apertureMode = "greedy"; // "greedy" | "baseline"
+  // Deterministic pseudo-random stars for deep space depth
+  const stars = Array.from({ length: 70 }, (_, i) => ({
+    x: ((Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1,
+    y: ((Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1 + 1) % 1,
+    r: 0.6 + (i % 3) * 0.45,
+    a: 0.14 + (i % 5) * 0.06
+  }));
+
+  // Real data stores
+  let strataMode = "balanced";
+  let orbitMode = "origin";
+  let apertureMode = "greedy";
   let strataData = null;
   let orbitOrigin = null;
   let orbitFiltered = null;
   let apertureData = null;
   let memberClusterMap = new Map();
+  let clusterArcs = []; // { a, b, color }
+  let topClusterCenter = { lon: 140, lat: 20 };
 
-  // Camera state (smoothly lerped)
-  let cLon = 27.14;
-  let cLat = 26.0;
-  let targetLon = 27.14;
-  let targetLat = 26.0;
-  let zoom = 1.0;
-  let targetZoom = 1.0;
-  let autoSpin = true;
+  // Smoothly animated satellite positions for Act 5 spring transition
+  const sensorVisuals = Array.from({ length: 12 }, () => ({ lon: 0, lat: 0, init: false }));
+
+  // Scroll & pointer state
+  let targetProgress = 0;
+  let progress = 0;
+  let ptrX = 0;
+  let ptrY = 0;
+  let dragLon = 0;
+  let dragLat = 0;
   let dragging = false;
-  let lastDragX = 0;
-  let lastDragY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let time = 0;
   let rafId = null;
   let destroyed = false;
-  let pulsePhase = 0;
 
-  // Build chapter DOM helpers
-  const strataStatEl = createElement("div", { className: "story-big-stat", textContent: "6 grup" });
-  const strataSubEl = createElement("p", { className: "story-stat-sub", textContent: "En kalabalık grup hesaplanıyor…" });
-  const orbitStatEl = createElement("div", { className: "story-big-stat", textContent: "6,1×" });
-  const orbitSubEl = createElement("p", { className: "story-stat-sub", textContent: "Rastgele tahmine göre çok daha isabetli." });
-  const apertureStatEl = createElement("div", { className: "story-big-stat", textContent: "%12,1" });
-  const apertureSubEl = createElement("p", { className: "story-stat-sub", textContent: "Basit yöntemle karşılaştırılıyor…" });
+  // Dynamic HUD references (kept ultra-minimal: 1 headline + 1 line + 1 optional pill control)
+  const actTagEl = createElement("span", { className: "sis-eyebrow", textContent: "01 / 05 · SİSMOGRAF" });
+  const bigNumEl = createElement("div", { className: "sis-number", textContent: formatInteger(events.length) });
+  const titleEl = createElement("h1", { className: "sis-title", textContent: "Yerkabuğu son 30 günde 488 kez nefes aldı." });
+  const subEl = createElement("p", { className: "sis-sub", textContent: "Aşağı kaydır — çizgi kıvrılıp dünyaya dönüşecek." });
+  const controlHost = createElement("div", { className: "sis-control-host" });
+  const progressBar = createElement("div", { className: "sis-progress-fill" });
 
-  function updateStrataUI() {
-    if (!strataData) return;
-    memberClusterMap = new Map();
-    for (const m of strataData.members || []) {
-      if (m.cluster_id) memberClusterMap.set(m.event_id, m.cluster_id);
-    }
-    const clusters = strataData.clusters || [];
-    const top = [...clusters].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
-    strataStatEl.textContent = `${formatInteger(strataData.cluster_count)} grup`;
-    strataSubEl.textContent = top
-      ? `En büyüğü ${top.cluster_id}: ${formatInteger(top.count)} deprem yan yana! (M ${Number(top.max_mag).toFixed(1).replace(".", ",")})`
-      : "Bu kadar sıkı kuralda grup oluşmadı — 'Geniş'e basıp gör!";
-    if (chapter === 1 && top && Number.isFinite(top.centroid_lon) && Number.isFinite(top.centroid_lat)) {
-      targetLon = top.centroid_lon;
-      targetLat = Math.max(-55, Math.min(55, top.centroid_lat));
-      targetZoom = 1.28;
-      autoSpin = false;
-    }
-  }
-
-  function updateOrbitUI() {
-    const rec = orbitMode === "revision_filtered" ? orbitFiltered : orbitOrigin;
-    if (!rec) return;
-    const mult = Math.exp(rec.test_ig).toFixed(1).replace(".", ",");
-    orbitStatEl.textContent = `${mult}× daha iyi`;
-    orbitSubEl.textContent = orbitMode === "revision_filtered"
-      ? `Sonradan düzeltilen kayıtlar çıkarılınca bile ${mult}× başarı korundu.`
-      : `Model hiç görmediği son 5 günün ${formatInteger(rec.test_count)} depremini rastgele tahmine göre ${mult}× iyi buldu.`;
-  }
-
-  function updateApertureUI() {
-    if (!apertureData) return;
-    const g = apertureData.greedy;
-    const b = apertureData.baseline;
-    if (apertureMode === "greedy") {
-      apertureStatEl.textContent = `${formatInteger(g.test_covered)} / ${formatInteger(g.test_total)}`;
-      apertureSubEl.textContent = `Akıllı yerleşim yeni depremlerin ${formatPercent(g.test_fraction, 1)}’ini yakaladı. (Basit yöntem: ${formatInteger(b.test_covered)})`;
-    } else {
-      apertureStatEl.textContent = `${formatInteger(b.test_covered)} / ${formatInteger(b.test_total)}`;
-      apertureSubEl.textContent = `Basit yoğunluk sadece ${formatPercent(b.test_fraction, 1)} yakaladı! ‘Akıllı Kapsama’ya bas ve farkı gör.`;
-    }
-  }
-
-  async function loadStrataMode(mode) {
-    strataMode = mode;
-    const preset = mode === "narrow"
-      ? { eps_km: 50, eps_hours: 24, min_samples: 4, min_mag: 4.5 }
-      : mode === "wide"
-        ? { eps_km: 200, eps_hours: 96, min_samples: 4, min_mag: 4.5 }
-        : { eps_km: 100, eps_hours: 48, min_samples: 4, min_mag: 4.5 };
-    try {
-      const res = await runStrata(preset);
-      strataData = res?.data || null;
-      updateStrataUI();
-    } catch {
-      // keep existing
-    }
-  }
-
-  // Segmented pill builders
-  function makePills(items, getActive, onPick) {
+  function makePillRow(items, getVal, onPick) {
     const btns = [];
-    const wrap = createElement("div", { className: "story-pills" }, items.map((it) => {
+    return createElement("div", { className: "sis-pills" }, items.map((it) => {
       const b = createElement("button", {
         type: "button",
-        className: `story-pill${getActive() === it.id ? " is-active" : ""}`,
+        className: `sis-pill${getVal() === it.id ? " is-active" : ""}`,
         textContent: it.label,
         onClick: () => {
           onPick(it.id);
@@ -186,287 +172,228 @@ export async function mount(container, state) {
       btns.push({ id: it.id, el: b });
       return b;
     }));
-    return wrap;
   }
 
-  const chapterDefs = [
-    {
-      id: "story-ch-0",
-      eyebrow: "TELLURIC · 3B HİKÂYE",
-      title: "Dünyadaki 488 gerçek deprem, tek bir soruda.",
-      body: "Bu proje depremi tahmin etmez. Tek bir basit soruyu çözer: Elimizde sadece 8 sensör olsa, nereye koyarsak en çok depremi yakalarız?",
-      extra: createElement("div", { className: "story-mini-metrics" }, [
-        createElement("div", { className: "story-mini-card" }, [
-          createElement("span", { className: "story-mini-val", textContent: formatInteger(events.length) }),
-          createElement("span", { className: "story-mini-lbl", textContent: "Gerçek USGS depremi" })
-        ]),
-        createElement("div", { className: "story-mini-card" }, [
-          createElement("span", { className: "story-mini-val", textContent: nearestDist !== null ? formatDistanceKm(nearestDist, 0) : "—" }),
-          createElement("span", { className: "story-mini-lbl", textContent: "İzmir’e en yakın" })
-        ])
-      ]),
-      cta: { label: "Aşağı kaydır veya başla ↓", onClick: () => scrollToChapter(1) }
-    },
-    {
-      id: "story-ch-1",
-      eyebrow: "ADIM 1 / 3 · GRUPLAMA",
-      title: "Birbirine yakın depremleri aynı renge boya.",
-      body: "Küre üzerindeki yüzlerce noktadan hangileri aynı aileden? Düğmelere bas, renkli grupların kürede anında nasıl değiştiğini izle.",
-      extra: createElement("div", { className: "stack", style: "gap: 12px;" }, [
-        strataStatEl,
-        strataSubEl,
-        makePills(
-          [
-            { id: "narrow", label: "Sıkı" },
-            { id: "balanced", label: "Dengeli" },
-            { id: "wide", label: "Geniş" }
-          ],
-          () => strataMode,
-          (id) => { loadStrataMode(id); }
-        )
-      ])
-    },
-    {
-      id: "story-ch-2",
-      eyebrow: "ADIM 2 / 3 · MODEL TESTİ",
-      title: "Eski depremler, yenilerini yakalıyor mu?",
-      body: "Model sadece ilk günleri görüp yeşil bir ısı haritası çıkarıyor. Sonra hiç görmediği son 5 günün depremleriyle sınava giriyor.",
-      extra: createElement("div", { className: "stack", style: "gap: 12px;" }, [
-        orbitStatEl,
-        orbitSubEl,
-        makePills(
-          [
-            { id: "origin", label: "Tüm kayıtlar" },
-            { id: "revision_filtered", label: "Düzeltilenler hariç" }
-          ],
-          () => orbitMode,
-          (id) => { orbitMode = id; updateOrbitUI(); }
-        )
-      ])
-    },
-    {
-      id: "story-ch-3",
-      eyebrow: "ADIM 3 / 3 · 8 SENSÖR PLANI",
-      title: "Elimizde sadece 8 sensör var. Nereye koyalım?",
-      body: "Hepsini tek noktaya yığan basit yöntem neredeyse hiçbirini yakalayamaz. Akıllı kapsama ise yeşil halkaları dünyaya akıllıca dağıtır.",
-      extra: createElement("div", { className: "stack", style: "gap: 12px;" }, [
-        apertureStatEl,
-        apertureSubEl,
-        makePills(
-          [
-            { id: "greedy", label: "Akıllı kapsama" },
-            { id: "baseline", label: "Basit yoğunluk" }
-          ],
-          () => apertureMode,
-          (id) => { apertureMode = id; updateApertureUI(); }
-        )
-      ])
-    },
-    {
-      id: "story-ch-4",
-      eyebrow: "SEN DE İNCELE",
-      title: "Tek tıkla tam bilimsel laboratuvara geç.",
-      body: "Bu 3B hikâyedeki her sayı, 28 doğrulanmış açık kaynak (USGS & Natural Earth) üzerinden hesaplandı. İstersen şimdi 2B haritalar, grafikler ve formüllerle kendin oyna.",
-      extra: createElement("div", { className: "row", style: "gap: 10px; flex-wrap: wrap;" }, [
-        createElement("a", { href: "#/observatory", className: "btn btn-primary", textContent: "2B Laboratuvarı Aç →" }),
-        createElement("a", { href: "https://github.com/batuhanerbenn03/telluric", target: "_blank", rel: "noopener noreferrer", className: "btn", textContent: "GitHub Kodu" })
-      ])
+  function rebuildClusterArcs() {
+    memberClusterMap = new Map();
+    clusterArcs = [];
+    if (!strataData) return;
+    const byId = new Map(events.map((e) => [e.id, e]));
+    const clusters = strataData.clusters || [];
+    const top = [...clusters].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
+    if (top && Number.isFinite(top.centroid_lon)) {
+      topClusterCenter = { lon: top.centroid_lon, lat: Math.max(-52, Math.min(52, top.centroid_lat)) };
     }
-  ];
-
-  // Sticky 3D Globe panel
-  const canvas = createElement("canvas", {
-    className: "story-canvas",
-    role: "img",
-    "aria-label": "Etkileşimli 3B dünya küresi"
-  });
-
-  const stageLabel = createElement("div", { className: "story-stage-badge", textContent: "Sürükle · Döndür · Kaydır" });
-  const spinToggleBtn = createElement("button", {
-    type: "button",
-    className: "map-zoom-btn map-zoom-btn--text",
-    textContent: "Durdur",
-    onClick: () => {
-      autoSpin = !autoSpin;
-      spinToggleBtn.textContent = autoSpin ? "Durdur" : "Döndür";
+    const membersByCluster = new Map();
+    for (const m of strataData.members || []) {
+      if (!m.cluster_id) continue;
+      memberClusterMap.set(m.event_id, m.cluster_id);
+      if (!membersByCluster.has(m.cluster_id)) membersByCluster.set(m.cluster_id, []);
+      const ev = byId.get(m.event_id);
+      if (ev) membersByCluster.get(m.cluster_id).push(ev);
     }
-  });
+    for (const c of clusters) {
+      const pts = membersByCluster.get(c.cluster_id) || [];
+      if (pts.length < 2) continue;
+      const idx = Math.max(0, parseInt(c.cluster_id.replace(/\D/g, ""), 10) - 1) % CLUSTER_COLORS.length;
+      const color = CLUSTER_COLORS[idx];
+      const anchor = pts.reduce((best, p) => ((p.mag || 0) > (best.mag || 0) ? p : best), pts[0]);
+      const cap = Math.min(pts.length, 14);
+      for (let i = 0; i < cap; i++) {
+        if (pts[i].id === anchor.id) continue;
+        clusterArcs.push({ a: anchor, b: pts[i], color });
+      }
+    }
+  }
 
-  const globeControls = createElement("div", { className: "map-zoom-controls" }, [
-    createElement("button", { type: "button", className: "map-zoom-btn", textContent: "+", "aria-label": "Yakınlaştır", onClick: () => { targetZoom = Math.min(2.6, targetZoom * 1.25); } }),
-    createElement("button", { type: "button", className: "map-zoom-btn", textContent: "−", "aria-label": "Uzaklaştır", onClick: () => { targetZoom = Math.max(0.75, targetZoom / 1.25); } }),
-    createElement("button", {
-      type: "button",
-      className: "map-zoom-btn map-zoom-btn--text",
-      textContent: "İzmir",
-      onClick: () => { autoSpin = false; spinToggleBtn.textContent = "Döndür"; targetLon = focus.lon; targetLat = focus.lat; targetZoom = 1.6; }
-    }),
-    spinToggleBtn
-  ]);
+  async function loadStrata(mode) {
+    strataMode = mode;
+    const body = mode === "narrow"
+      ? { eps_km: 50, eps_hours: 24, min_samples: 4, min_mag: 4.5 }
+      : mode === "wide"
+        ? { eps_km: 200, eps_hours: 96, min_samples: 4, min_mag: 4.5 }
+        : { eps_km: 100, eps_hours: 48, min_samples: 4, min_mag: 4.5 };
+    try {
+      const res = await runStrata(body);
+      strataData = res?.data || null;
+      rebuildClusterArcs();
+      syncHudText(activeAct, true);
+    } catch { /* keep previous */ }
+  }
 
-  const globeWrap = createElement("div", { className: "story-globe-wrap" }, [
-    canvas,
-    stageLabel,
-    globeControls
-  ]);
-
-  // Dots navigation
+  let activeAct = -1;
   const dotEls = [];
-  const dotsNav = createElement("nav", { className: "story-dots", "aria-label": "Hikâye adımları" }, chapterDefs.map((ch, idx) => {
-    const dot = createElement("button", {
+
+  function syncHudText(act, force = false) {
+    if (act === activeAct && !force) return;
+    activeAct = act;
+    dotEls.forEach((d, i) => d.classList.toggle("is-active", i === act));
+
+    if (act === 0) {
+      actTagEl.textContent = "01 / 05 · SİSMOGRAF";
+      bigNumEl.textContent = formatInteger(events.length);
+      titleEl.textContent = `Yerkabuğu son 30 günde ${formatInteger(events.length)} kez nefes aldı.`;
+      subEl.textContent = "Deprem tahmini yapmaz. Aşağı kaydır — bu çizgi dünyaya dönüşecek.";
+      controlHost.replaceChildren();
+    } else if (act === 1) {
+      actTagEl.textContent = "02 / 05 · KÜREYE DÖNÜŞ";
+      bigNumEl.textContent = nearestDist !== null ? formatDistanceKm(nearestDist, 0) : "—";
+      titleEl.textContent = "Her titreşim haritada bir yere oturdu.";
+      subEl.textContent = `En yakın kayıt İzmir’e ${nearestDist !== null ? formatDistanceKm(nearestDist, 1) : "—"} uzaklıkta.`;
+      controlHost.replaceChildren();
+    } else if (act === 2) {
+      actTagEl.textContent = "03 / 05 · STRATA · GRUPLAMA";
+      const cnt = strataData ? strataData.cluster_count : 6;
+      const top = [...(strataData?.clusters || [])].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
+      bigNumEl.textContent = `${formatInteger(cnt)} grup`;
+      titleEl.textContent = "Aynı aileden depremler ışık yaylarıyla bağlandı.";
+      subEl.textContent = top
+        ? `En büyüğü ${top.cluster_id}: ${formatInteger(top.count)} deprem yan yana.`
+        : "Sıkı kuralda grup kalmadı — Geniş’e basıp yayları gör.";
+      controlHost.replaceChildren(makePillRow(
+        [{ id: "narrow", label: "Sıkı" }, { id: "balanced", label: "Dengeli" }, { id: "wide", label: "Geniş" }],
+        () => strataMode,
+        (id) => loadStrata(id)
+      ));
+    } else if (act === 3) {
+      const rec = orbitMode === "revision_filtered" ? orbitFiltered : orbitOrigin;
+      const mult = rec ? Math.exp(rec.test_ig).toFixed(1).replace(".", ",") : "6,1";
+      actTagEl.textContent = "04 / 05 · ORBIT · MODEL TESTİ";
+      bigNumEl.textContent = `${mult}×`;
+      titleEl.textContent = "Geçmişin ısı dalgası yeni depremleri yakalıyor.";
+      subEl.textContent = orbitMode === "revision_filtered"
+        ? `Düzeltilen kayıtlar çıkarılınca bile rastgeleden ${mult}× daha iyi.`
+        : `Hiç görmediği son 5 günde rastgele tahmine göre ${mult}× daha iyi.`;
+      controlHost.replaceChildren(makePillRow(
+        [{ id: "origin", label: "Tüm kayıtlar" }, { id: "revision_filtered", label: "Düzeltilenler hariç" }],
+        () => orbitMode,
+        (id) => { orbitMode = id; syncHudText(3, true); }
+      ));
+    } else {
+      const g = apertureData?.greedy;
+      const b = apertureData?.baseline;
+      const isSmart = apertureMode === "greedy";
+      actTagEl.textContent = "05 / 05 · APERTURE · 8 SENSÖR";
+      bigNumEl.textContent = apertureData
+        ? `${formatInteger(isSmart ? g.test_covered : b.test_covered)} / ${formatInteger(isSmart ? g.test_total : b.test_total)}`
+        : "8 sensör";
+      titleEl.textContent = isSmart
+        ? "8 gözlem halkası yörüngeden inip dünyayı sardı."
+        : "Basit yöntem hepsini tek yere yığdı ve kaçırdı.";
+      subEl.textContent = apertureData
+        ? (isSmart
+            ? `Akıllı kapsama yeni depremlerin ${formatPercent(g.test_fraction, 1)}’ini yakaladı (basit: ${formatPercent(b.test_fraction, 1)}).`
+            : `Basit yoğunluk sadece ${formatPercent(b.test_fraction, 1)} yakaladı — Akıllı’ya bas ve farkı izle!`)
+        : "Akıllı yerleşim vs. basit yoğunluk karşılaştırılıyor…";
+      controlHost.replaceChildren(
+        makePillRow(
+          [{ id: "greedy", label: "Akıllı (8)" }, { id: "baseline", label: "Basit (8)" }],
+          () => apertureMode,
+          (id) => { apertureMode = id; syncHudText(4, true); }
+        ),
+        createElement("div", { className: "sis-final-links" }, [
+          createElement("a", { href: "#/observatory", className: "btn btn-primary", textContent: "2B Laboratuvarı Aç →" }),
+          createElement("a", { href: "https://github.com/batuhanerbenn03/telluric", target: "_blank", rel: "noopener noreferrer", className: "btn", textContent: "GitHub Kodu" })
+        ])
+      );
+    }
+  }
+
+  // Full-viewport fixed-feel scrollytelling container (500vh scroll track + sticky stage)
+  const canvas = createElement("canvas", { className: "sis-canvas", role: "img", "aria-label": "Sismograf 3B etkileşimli hikâye" });
+
+  const hud = createElement("div", { className: "sis-hud" }, [
+    actTagEl,
+    bigNumEl,
+    titleEl,
+    subEl,
+    controlHost
+  ]);
+
+  const scrollCue = createElement("div", { className: "sis-scroll-cue", textContent: "↓ Kaydır" });
+
+  const actNames = ["Sismograf", "Küre", "Gruplar", "Isı", "8 Sensör"];
+  const dotsRail = createElement("nav", { className: "sis-dots", "aria-label": "Bölümler" }, actNames.map((name, idx) => {
+    const b = createElement("button", {
       type: "button",
-      className: `story-dot${idx === 0 ? " is-active" : ""}`,
-      title: ch.title,
-      "aria-label": `Adım ${idx + 1}`,
-      onClick: () => scrollToChapter(idx)
+      className: `sis-dot${idx === 0 ? " is-active" : ""}`,
+      title: name,
+      "aria-label": name,
+      onClick: () => jumpToAct(idx)
     });
-    dotEls.push(dot);
-    return dot;
+    dotEls.push(b);
+    return b;
   }));
 
-  const chapterEls = chapterDefs.map((ch, idx) => {
-    const card = createElement("article", { className: "story-card" }, [
-      createElement("span", { className: "eyebrow", textContent: ch.eyebrow }),
-      createElement("h2", { className: "story-title", textContent: ch.title }),
-      createElement("p", { className: "story-body", textContent: ch.body }),
-      ch.extra || null,
-      ch.cta
-        ? createElement("button", { type: "button", className: "btn btn-primary", style: "margin-top: 8px; align-self: flex-start;", textContent: ch.cta.label, onClick: ch.cta.onClick })
-        : null
-    ]);
-    return createElement("section", { id: ch.id, className: `story-step${idx === 0 ? " is-active" : ""}`, dataset: { step: String(idx) } }, [card]);
-  });
-
-  const narrativeCol = createElement("div", { className: "story-narrative" }, chapterEls);
-
-  const root = createElement("div", { className: "story-shell" }, [
-    dotsNav,
-    narrativeCol,
-    createElement("div", { className: "story-visual" }, [globeWrap])
+  const stage = createElement("div", { className: "sis-stage" }, [
+    canvas,
+    createElement("div", { className: "sis-progress-track" }, [progressBar]),
+    hud,
+    dotsRail,
+    scrollCue
   ]);
 
-  container.replaceChildren(root);
+  const track = createElement("div", { className: "sis-track" }, [stage]);
+  container.replaceChildren(track);
 
-  function setActiveChapter(idx) {
-    if (idx === chapter) return;
-    chapter = idx;
-    chapterEls.forEach((el, i) => el.classList.toggle("is-active", i === idx));
-    dotEls.forEach((d, i) => d.classList.toggle("is-active", i === idx));
-
-    if (idx === 0) {
-      autoSpin = true;
-      spinToggleBtn.textContent = "Durdur";
-      targetLat = 24.0;
-      targetZoom = 1.0;
-      stageLabel.textContent = "488 Gerçek USGS Depremi · Sürükleyip döndür";
-    } else if (idx === 1) {
-      autoSpin = false;
-      spinToggleBtn.textContent = "Döndür";
-      const top = [...(strataData?.clusters || [])].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
-      if (top && Number.isFinite(top.centroid_lon)) {
-        targetLon = top.centroid_lon;
-        targetLat = Math.max(-55, Math.min(55, top.centroid_lat));
-      }
-      targetZoom = 1.25;
-      stageLabel.textContent = "ADIM 1 · Renkli Deprem Grupları (STRATA)";
-    } else if (idx === 2) {
-      autoSpin = true;
-      spinToggleBtn.textContent = "Durdur";
-      targetLat = 15.0;
-      targetZoom = 1.05;
-      stageLabel.textContent = "ADIM 2 · Yeşil Olasılık Isısı (ORBIT)";
-    } else if (idx === 3) {
-      autoSpin = false;
-      spinToggleBtn.textContent = "Döndür";
-      const sel = apertureMode === "greedy" ? apertureData?.greedy?.selected : apertureData?.baseline?.selected;
-      if (sel && sel[0]) {
-        targetLon = sel[0].lon;
-        targetLat = Math.max(-45, Math.min(45, sel[0].lat));
-      }
-      targetZoom = 1.0;
-      stageLabel.textContent = "ADIM 3 · 8 Sensör Halkası (APERTURE)";
-    } else {
-      autoSpin = true;
-      spinToggleBtn.textContent = "Durdur";
-      targetLon = focus.lon;
-      targetLat = focus.lat;
-      targetZoom = 1.15;
-      stageLabel.textContent = "İzmir Merkezli · 2B Laboratuvara Hazır";
-    }
+  function updateScrollTarget() {
+    const rect = track.getBoundingClientRect();
+    const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
+    targetProgress = clamp01(-rect.top / maxScroll);
   }
 
-  function scrollToChapter(idx) {
-    const el = chapterEls[idx];
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    setActiveChapter(idx);
+  function jumpToAct(idx) {
+    const targets = [0.02, 0.28, 0.49, 0.70, 0.94];
+    const trackTop = track.getBoundingClientRect().top + window.scrollY;
+    const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
+    window.scrollTo({ top: trackTop + targets[idx] * maxScroll, behavior: "smooth" });
   }
 
-  // IntersectionObserver for buttery scrollytelling
-  const observer = new IntersectionObserver(
-    (entries) => {
-      let best = null;
-      for (const entry of entries) {
-        if (entry.isIntersecting && (!best || entry.intersectionRatio > best.intersectionRatio)) {
-          best = entry;
-        }
-      }
-      if (best) {
-        const idx = Number(best.target.dataset.step);
-        if (Number.isFinite(idx)) setActiveChapter(idx);
-      }
-    },
-    { threshold: [0.35, 0.55, 0.75] }
-  );
-  chapterEls.forEach((el) => observer.observe(el));
-
-  // Mouse/touch drag to rotate 3D globe
   function onPointerDown(e) {
+    if (e.target.closest("button, a")) return;
     dragging = true;
-    autoSpin = false;
-    spinToggleBtn.textContent = "Döndür";
-    lastDragX = e.clientX;
-    lastDragY = e.clientY;
-    canvas.setPointerCapture?.(e.pointerId);
+    lastX = e.clientX;
+    lastY = e.clientY;
   }
   function onPointerMove(e) {
+    ptrX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+    ptrY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
     if (!dragging) return;
-    const dx = e.clientX - lastDragX;
-    const dy = e.clientY - lastDragY;
-    lastDragX = e.clientX;
-    lastDragY = e.clientY;
-    targetLon -= dx * 0.35;
-    targetLat = Math.max(-75, Math.min(75, targetLat + dy * 0.35));
-    cLon = targetLon;
-    cLat = targetLat;
+    dragLon -= (e.clientX - lastX) * 0.35;
+    dragLat = Math.max(-50, Math.min(50, dragLat + (e.clientY - lastY) * 0.3));
+    lastX = e.clientX;
+    lastY = e.clientY;
   }
   function onPointerUp() { dragging = false; }
 
-  canvas.addEventListener("pointerdown", onPointerDown);
-  window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("scroll", updateScrollTarget, { passive: true });
+  window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp);
+  stage.addEventListener("pointerdown", onPointerDown);
+  updateScrollTarget();
+  syncHudText(0, true);
 
-  // Load real data in background (instant on GitHub Pages)
+  // Load real backend / GitHub Pages static snapshots
   Promise.allSettled([
-    runStrata({ eps_km: 100, eps_hours: 48, min_samples: 4, min_mag: 4.5 }).then((r) => { strataData = r?.data || null; updateStrataUI(); }),
-    runOrbit({ weights: "group", replay: "origin" }).then((r) => { orbitOrigin = r?.data || null; updateOrbitUI(); }),
-    runOrbit({ weights: "group", replay: "revision_filtered" }).then((r) => { orbitFiltered = r?.data || null; updateOrbitUI(); }),
-    runAperture({ budget: 8, radius_km: 250, target_mode: "group" }).then((r) => { apertureData = r?.data || null; updateApertureUI(); })
+    runStrata({ eps_km: 100, eps_hours: 48, min_samples: 4, min_mag: 4.5 }).then((r) => { strataData = r?.data || null; rebuildClusterArcs(); syncHudText(activeAct, true); }),
+    runOrbit({ weights: "group", replay: "origin" }).then((r) => { orbitOrigin = r?.data || null; syncHudText(activeAct, true); }),
+    runOrbit({ weights: "group", replay: "revision_filtered" }).then((r) => { orbitFiltered = r?.data || null; syncHudText(activeAct, true); }),
+    runAperture({ budget: 8, radius_km: 250, target_mode: "group" }).then((r) => { apertureData = r?.data || null; syncHudText(activeAct, true); })
   ]);
 
-  function drawFrame() {
+  function frame() {
     if (destroyed) return;
-    pulsePhase += 0.04;
+    time += 0.016;
+    progress += (targetProgress - progress) * 0.09;
+    progressBar.style.width = `${(progress * 100).toFixed(1)}%`;
+    scrollCue.style.opacity = progress < 0.08 ? "0.9" : "0";
 
-    if (autoSpin && !dragging) {
-      targetLon += 0.14;
-    }
-    cLon = shortestAngleLerp(cLon, targetLon, dragging ? 1 : 0.08);
-    cLat += (targetLat - cLat) * (dragging ? 1 : 0.08);
-    zoom += (targetZoom - zoom) * 0.08;
+    const act = progress < 0.20 ? 0 : progress < 0.40 ? 1 : progress < 0.60 ? 2 : progress < 0.80 ? 3 : 4;
+    syncHudText(act);
 
-    const rect = globeWrap.getBoundingClientRect();
-    const w = Math.max(260, Math.round(rect.width || 620));
-    const h = Math.max(280, Math.round(rect.height || 520));
+    const rect = stage.getBoundingClientRect();
+    const w = Math.max(320, Math.round(rect.width || window.innerWidth));
+    const h = Math.max(360, Math.round(rect.height || window.innerHeight));
     const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -476,182 +403,294 @@ export async function mount(container, state) {
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Deep space background with subtle atmospheric emerald halo
-    ctx.fillStyle = "#060B0A";
+    // Space backdrop
+    const bg = ctx.createRadialGradient(w * 0.62, h * 0.5, 40, w * 0.62, h * 0.5, Math.max(w, h) * 0.85);
+    bg.addColorStop(0, "#0E201C");
+    bg.addColorStop(0.55, "#07100E");
+    bg.addColorStop(1, "#030706");
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    const cx = w / 2;
-    const cy = h / 2;
-    const R = Math.min(w, h) * 0.41 * zoom;
-
-    const halo = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R * 1.24);
-    halo.addColorStop(0, "rgba(68, 224, 152, 0.20)");
-    halo.addColorStop(0.6, "rgba(28, 110, 82, 0.09)");
-    halo.addColorStop(1, "rgba(6, 11, 10, 0)");
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R * 1.24, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Globe sphere
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    const oceanGrad = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.08, cx, cy, R);
-    oceanGrad.addColorStop(0, "#153029");
-    oceanGrad.addColorStop(1, "#081210");
-    ctx.fillStyle = oceanGrad;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(130, 240, 178, 0.38)";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.clip();
-
-    // Graticule
-    ctx.strokeStyle = "rgba(147, 176, 162, 0.11)";
-    ctx.lineWidth = 1;
-    for (let lon = -180; lon < 180; lon += 30) {
+    // Subtle parallax starfield
+    const globeAlpha = smooth(seg(progress, 0.14, 0.34));
+    for (const st of stars) {
+      const sx = ((st.x * w - ptrX * 14 * st.r) % w + w) % w;
+      const sy = ((st.y * h - ptrY * 10 * st.r) % h + h) % h;
+      ctx.fillStyle = `rgba(195, 250, 224, ${(st.a * (0.4 + globeAlpha * 0.6)).toFixed(3)})`;
       ctx.beginPath();
-      let started = false;
-      for (let lat = -85; lat <= 85; lat += 6) {
-        const p = orthoProject(lon, lat, cLon, cLat, cx, cy, R);
-        if (p.visible) {
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
-        } else { started = false; }
-      }
-      ctx.stroke();
-    }
-    for (let lat = -60; lat <= 60; lat += 30) {
-      ctx.beginPath();
-      let started = false;
-      for (let lon = -180; lon <= 180; lon += 6) {
-        const p = orthoProject(lon, lat, cLon, cLat, cx, cy, R);
-        if (p.visible) {
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
-        } else { started = false; }
-      }
-      ctx.stroke();
+      ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    drawWorldRings(ctx, worldMap, cLon, cLat, cx, cy, R);
+    const isMobile = w < 860;
+    const cx = isMobile ? w * 0.5 : w * 0.63 + ptrX * 14;
+    const cy = isMobile ? h * 0.34 : h * 0.52 + ptrY * 10;
+    const baseR = isMobile ? Math.min(w, h) * 0.34 : Math.min(w * 0.28, h * 0.40);
 
-    // Chapter 2: ORBIT probability heat spots
-    if (chapter === 2) {
-      const rec = orbitMode === "revision_filtered" ? orbitFiltered : orbitOrigin;
-      const grid = rec?.grid;
-      if (grid && Array.isArray(grid.values) && Array.isArray(grid.lats) && Array.isArray(grid.lons)) {
-        const vals = grid.values;
-        const lats = grid.lats;
-        const lons = grid.lons;
-        const step = 2;
-        for (let r = 0; r < lats.length; r += step) {
-          for (let c = 0; c < lons.length; c += step) {
-            const v = vals[r]?.[c];
-            if (v === undefined || v < 1.2) continue;
-            const p = orthoProject(lons[c], lats[r], cLon, cLat, cx, cy, R);
-            if (!p.visible) continue;
-            const alpha = Math.min(0.65, (v - 1.0) / 5.5) * p.depth;
-            if (alpha < 0.04) continue;
-            ctx.fillStyle = `rgba(110, 248, 174, ${alpha.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 4.5 + alpha * 8, 0, Math.PI * 2);
-            ctx.fill();
+    // Smooth act-based camera choreography
+    const diveT = smooth(seg(progress, 0.40, 0.54)) * (1 - smooth(seg(progress, 0.60, 0.72)));
+    const R = baseR * (0.42 + 0.58 * globeAlpha) * (1 + diveT * 0.22);
+
+    const spinLon = 27.14 + time * 9 * (1 - diveT * 0.85);
+    let cLon = lerpAngle(spinLon, topClusterCenter.lon, diveT) + dragLon;
+    let cLat = lerp(24, topClusterCenter.lat, diveT) + dragLat;
+    if (act === 4 && apertureData) {
+      const list = apertureMode === "greedy" ? apertureData.greedy?.selected : apertureData.baseline?.selected;
+      if (list && list[0] && !dragging) {
+        cLon = lerpAngle(cLon, list[0].lon + time * 4, 0.35);
+      }
+    }
+
+    // ACT 1: Live horizontal seismograph line curling into sphere
+    const waveAlpha = 1 - smooth(seg(progress, 0.18, 0.34));
+    if (waveAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = waveAlpha;
+      const lineY = isMobile ? h * 0.33 : h * 0.50;
+      const startX = isMobile ? w * 0.06 : w * 0.38;
+      const endX = w * 0.94;
+      const span = endX - startX;
+
+      // Baseline paper rule
+      ctx.strokeStyle = "rgba(120, 224, 172, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(startX, lineY);
+      ctx.lineTo(endX, lineY);
+      ctx.stroke();
+
+      // Seismograph trace from REAL 488 earthquake magnitudes!
+      const drawProgress = Math.min(1, 0.18 + seg(progress, 0, 0.16) * 0.82);
+      const count = Math.max(2, Math.floor(events.length * drawProgress));
+      ctx.strokeStyle = "#64F4AC";
+      ctx.lineWidth = 1.65;
+      ctx.beginPath();
+      let tipX = startX;
+      let tipY = lineY;
+      for (let i = 0; i < count; i++) {
+        const u = i / Math.max(1, events.length - 1);
+        const ev = events[i];
+        const mag = Number(ev.mag ?? 4.5);
+        const amp = Math.pow(Math.max(0, mag - 4.2), 1.95) * (isMobile ? 13 : 20);
+        const osc = Math.sin(i * 2.1 + time * 2.0) * amp;
+        const px = startX + u * span;
+        const py = lineY - osc;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        tipX = px;
+        tipY = py;
+      }
+      ctx.stroke();
+
+      // Glowing live needle tip
+      const glow = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 22);
+      glow.addColorStop(0, "rgba(100, 244, 172, 0.95)");
+      glow.addColorStop(1, "rgba(100, 244, 172, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // ACTS 2–5: 3D Earth Globe
+    if (globeAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = globeAlpha;
+
+      // Atmosphere halo
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R * 1.28);
+      halo.addColorStop(0, "rgba(86, 240, 166, 0.24)");
+      halo.addColorStop(0.55, "rgba(28, 118, 86, 0.10)");
+      halo.addColorStop(1, "rgba(3, 7, 6, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 1.28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sphere clip
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      const ocean = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.3, R * 0.06, cx, cy, R);
+      ocean.addColorStop(0, "#17372F");
+      ocean.addColorStop(1, "#07110E");
+      ctx.fillStyle = ocean;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(124, 242, 180, 0.44)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.clip();
+
+      // Graticule
+      ctx.strokeStyle = "rgba(142, 182, 166, 0.10)";
+      ctx.lineWidth = 0.9;
+      for (let lon = -180; lon < 180; lon += 30) {
+        ctx.beginPath();
+        let st = false;
+        for (let lat = -84; lat <= 84; lat += 8) {
+          const p = ortho(lon, lat, cLon, cLat, cx, cy, R);
+          if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else { ctx.lineTo(p.x, p.y); } } else st = false;
+        }
+        ctx.stroke();
+      }
+      for (let lat = -60; lat <= 60; lat += 30) {
+        ctx.beginPath();
+        let st = false;
+        for (let lon = -180; lon <= 180; lon += 8) {
+          const p = ortho(lon, lat, cLon, cLat, cx, cy, R);
+          if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else { ctx.lineTo(p.x, p.y); } } else st = false;
+        }
+        ctx.stroke();
+      }
+
+      drawLand(ctx, worldMap, cLon, cLat, cx, cy, R, globeAlpha);
+
+      // ACT 4: ORBIT Real probability heat wave
+      const heatAlpha = smooth(seg(progress, 0.58, 0.66)) * (1 - smooth(seg(progress, 0.78, 0.85)));
+      if (heatAlpha > 0.02) {
+        const rec = orbitMode === "revision_filtered" ? orbitFiltered : orbitOrigin;
+        const grid = rec?.grid;
+        if (grid?.values && grid?.lats && grid?.lons) {
+          for (let r = 0; r < grid.lats.length; r += 2) {
+            for (let c = 0; c < grid.lons.length; c += 2) {
+              const v = grid.values[r]?.[c];
+              if (v === undefined || v < 1.3) continue;
+              const p = ortho(grid.lons[c], grid.lats[r], cLon, cLat, cx, cy, R);
+              if (!p.visible) continue;
+              const a = Math.min(0.68, (v - 1.0) / 5.2) * p.depth * heatAlpha;
+              if (a < 0.04) continue;
+              ctx.fillStyle = `rgba(98, 250, 174, ${a.toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 4.5 + a * 9, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
       }
-    }
 
-    // Real earthquake points
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      const p = orthoProject(ev.lon, ev.lat, cLon, cLat, cx, cy, R);
-      if (!p.visible) continue;
-      const mag = Number(ev.mag ?? 4.5);
-      let radius = Math.max(1.8, (mag - 3.6) * 2.1);
-      let color = `rgba(180, 247, 151, ${(0.35 + p.depth * 0.55).toFixed(2)})`;
-
-      if (chapter === 1) {
-        const cid = memberClusterMap.get(ev.id);
-        if (cid) {
-          const idx = Math.max(0, parseInt(cid.replace(/\D/g, ""), 10) - 1) % CLUSTER_COLORS.length;
-          color = CLUSTER_COLORS[idx];
-          radius += 1.6;
-        } else {
-          color = "rgba(130, 152, 142, 0.28)";
-          radius = 1.6;
-        }
-      } else if (chapter === 2) {
-        color = `rgba(255, 210, 110, ${(0.25 + p.depth * 0.4).toFixed(2)})`;
-      } else if (chapter === 3) {
-        color = `rgba(255, 218, 130, ${(0.25 + p.depth * 0.45).toFixed(2)})`;
-      }
-
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Chapter 3: APERTURE 8 sensor rings pulsing on 3D globe!
-    if (chapter === 3 && apertureData) {
-      const selected = apertureMode === "greedy" ? (apertureData.greedy?.selected || []) : (apertureData.baseline?.selected || []);
-      const ringColor = apertureMode === "greedy" ? "#5DF2A6" : "#FF9F5A";
-      const pulse = 1 + Math.sin(pulsePhase * 1.4) * 0.14;
-
-      for (let i = 0; i < selected.length; i++) {
-        const s = selected[i];
-        const p = orthoProject(s.lon, s.lat, cLon, cLat, cx, cy, R);
+      // Earthquakes
+      const strataBlend = smooth(seg(progress, 0.38, 0.48)) * (1 - smooth(seg(progress, 0.60, 0.68)));
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        const p = ortho(ev.lon, ev.lat, cLon, cLat, cx, cy, R);
         if (!p.visible) continue;
-        const rr = Math.max(12, R * 0.085) * pulse;
-        ctx.strokeStyle = ringColor;
-        ctx.lineWidth = 2.2;
-        ctx.fillStyle = apertureMode === "greedy" ? "rgba(93, 242, 166, 0.16)" : "rgba(255, 159, 90, 0.16)";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const mag = Number(ev.mag ?? 4.5);
+        let rad = Math.max(1.8, (mag - 3.6) * 2.0);
+        let color = `rgba(176, 248, 160, ${(0.35 + p.depth * 0.55).toFixed(2)})`;
 
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "bold 11px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(i + 1), p.x, p.y);
+        if (strataBlend > 0.15) {
+          const cid = memberClusterMap.get(ev.id);
+          if (cid) {
+            const idx = Math.max(0, parseInt(cid.replace(/\D/g, ""), 10) - 1) % CLUSTER_COLORS.length;
+            color = CLUSTER_COLORS[idx];
+            rad += 1.6 * strataBlend;
+          } else {
+            color = `rgba(128, 150, 140, ${(0.25 + (1 - strataBlend) * 0.35).toFixed(2)})`;
+          }
+        } else if (heatAlpha > 0.2 || act === 4) {
+          color = `rgba(255, 222, 130, ${(0.30 + p.depth * 0.45).toFixed(2)})`;
+        }
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // ACT 3: STRATA Constellation Great-Circle Arcs
+      if (strataBlend > 0.05 && clusterArcs.length) {
+        for (let i = 0; i < clusterArcs.length; i++) {
+          const arc = clusterArcs[i];
+          drawGreatArc(ctx, arc.a, arc.b, cLon, cLat, cx, cy, R, arc.color, strataBlend * 0.72, 0.055);
+        }
+      }
+
+      // İzmir Beacon
+      const iz = ortho(focus.lon, focus.lat, cLon, cLat, cx, cy, R);
+      if (iz.visible) {
+        const pr = 6 + Math.sin(time * 3.2) * 3;
+        ctx.strokeStyle = "rgba(255, 222, 128, 0.9)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(iz.x, iz.y, pr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#FFE082";
+        ctx.beginPath();
+        ctx.arc(iz.x, iz.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("İzmir", iz.x + 10, iz.y + 3);
+      }
+
+      ctx.restore();
+
+      // ACT 5: 8 Orbital Sensor Rings descending onto the 3D globe!
+      const apAlpha = smooth(seg(progress, 0.77, 0.87));
+      if (apAlpha > 0.02 && apertureData) {
+        const list = apertureMode === "greedy" ? (apertureData.greedy?.selected || []) : (apertureData.baseline?.selected || []);
+        const ringCol = apertureMode === "greedy" ? "#5CF4A6" : "#FF9F5A";
+        const fillCol = apertureMode === "greedy" ? "rgba(92, 244, 166, 0.16)" : "rgba(255, 159, 90, 0.16)";
+        const descend = 1 + (1 - apAlpha) * 0.45;
+        const pulse = 1 + Math.sin(time * 2.8) * 0.11;
+
+        ctx.save();
+        ctx.globalAlpha = apAlpha * globeAlpha;
+        for (let i = 0; i < list.length; i++) {
+          const target = list[i];
+          const sv = sensorVisuals[i];
+          if (!sv.init) { sv.lon = target.lon; sv.lat = target.lat; sv.init = true; }
+          sv.lon = lerpAngle(sv.lon, target.lon, 0.10);
+          sv.lat = lerp(sv.lat, target.lat, 0.10);
+
+          const p = ortho(sv.lon, sv.lat, cLon, cLat, cx, cy, R * descend);
+          if (!p.visible) continue;
+          const rr = Math.max(13, R * 0.092) * pulse;
+
+          // Subtle orbital tether when descending
+          if (descend > 1.03) {
+            const pg = ortho(sv.lon, sv.lat, cLon, cLat, cx, cy, R);
+            ctx.strokeStyle = "rgba(92, 244, 166, 0.35)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(pg.x, pg.y);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = ringCol;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "bold 11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(i + 1), p.x, p.y);
+        }
+        ctx.restore();
       }
     }
 
-    // İzmir reference beacon
-    const iz = orthoProject(focus.lon, focus.lat, cLon, cLat, cx, cy, R);
-    if (iz.visible) {
-      const pr = 6 + Math.sin(pulsePhase * 1.6) * 2.5;
-      ctx.strokeStyle = "rgba(255, 224, 130, 0.85)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(iz.x, iz.y, pr, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = "#FFE082";
-      ctx.beginPath();
-      ctx.arc(iz.x, iz.y, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = "600 11px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("İzmir", iz.x + 10, iz.y + 3);
-    }
-
-    ctx.restore();
-    rafId = requestAnimationFrame(drawFrame);
+    rafId = requestAnimationFrame(frame);
   }
 
-  rafId = requestAnimationFrame(drawFrame);
+  rafId = requestAnimationFrame(frame);
 
   cleanupFn = () => {
     destroyed = true;
     if (rafId !== null) cancelAnimationFrame(rafId);
-    observer.disconnect();
-    canvas.removeEventListener("pointerdown", onPointerDown);
+    window.removeEventListener("scroll", updateScrollTarget);
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
+    stage.removeEventListener("pointerdown", onPointerDown);
   };
 }
 
