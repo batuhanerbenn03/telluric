@@ -308,11 +308,38 @@ export async function mount(container, state) {
         createSourceBadge({ title: TR.observatory.latestEvent, data_sources: ["SRC-02"], method_sources: ["SRC-10"], state: "verified" })
       ]),
       latestData && latestData.id
-        ? createElement("div", { className: "mini-list" }, [
-            createElement("div", { className: "mini-item" }, [
-              createElement("span", { className: "mini-item-label", textContent: latestData.place || latestData.id }),
-              createElement("span", { className: "mini-item-value", textContent: `${formatMagnitude(latestData.mag, latestData.mag_type)} · ${formatUtc(latestData.time_ms)}` })
-            ])
+        ? createElement("div", { className: "stack", style: "gap: 6px;" }, [
+            createElement("button", {
+              type: "button",
+              className: "recent-quake-row is-latest",
+              onClick: () => {
+                setState({ selectedEventId: latestData.id });
+                detailHost.replaceChildren(buildEventDetail(latestData, focus));
+                mapInstance?.redraw();
+              }
+            }, [
+              createElement("span", { className: "mini-item-label", textContent: `● EN SON · ${latestData.place || latestData.id}` }),
+              createElement("span", { className: "mini-item-value mono", textContent: `${formatMagnitude(latestData.mag, latestData.mag_type)} · ${formatUtc(latestData.time_ms)}` })
+            ]),
+            ...[...events]
+              .sort((a, b) => (b.time_ms || 0) - (a.time_ms || 0))
+              .slice(0, 5)
+              .filter((ev) => ev.id !== latestData.id)
+              .slice(0, 4)
+              .map((ev) =>
+                createElement("button", {
+                  type: "button",
+                  className: "recent-quake-row",
+                  onClick: () => {
+                    setState({ selectedEventId: ev.id });
+                    detailHost.replaceChildren(buildEventDetail(ev, focus));
+                    mapInstance?.redraw();
+                  }
+                }, [
+                  createElement("span", { className: "mini-item-label", textContent: ev.place || ev.id }),
+                  createElement("span", { className: "mini-item-value mono", textContent: `${formatMagnitude(ev.mag, ev.mag_type)} · ${formatUtc(ev.time_ms)}` })
+                ])
+              )
           ])
         : createElement("p", { className: "muted", style: "font-size:0.75rem;", textContent: "Son kayıt verisi henüz alınamadı." })
     ]),
@@ -418,6 +445,36 @@ export async function mount(container, state) {
           viewport,
           selectedId: selectedEvent?.id || null
         });
+
+        // Highlight the 5 most recent real earthquakes right on the map!
+        const recentTop = [...visibleEvents]
+          .sort((a, b) => (b.time_ms || 0) - (a.time_ms || 0))
+          .slice(0, 5);
+        const recentRank = new Map(recentTop.map((ev, i) => [ev.id, i]));
+        for (const pt of renderedPoints) {
+          const rank = recentRank.get(pt.event?.id);
+          if (rank === undefined) continue;
+          ctx.save();
+          if (rank === 0) {
+            ctx.strokeStyle = "#FFE082";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, (pt.r || 4) + 7, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "#FFE082";
+            ctx.font = "700 10px 'Cascadia Code', monospace";
+            ctx.textAlign = "left";
+            ctx.fillText(`SON ${formatMagnitude(pt.event.mag)}`, pt.x + (pt.r || 4) + 11, pt.y + 3);
+          } else {
+            ctx.strokeStyle = "rgba(180, 247, 151, 0.72)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, (pt.r || 4) + 4, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
         drawIzmirMarker(ctx, state.focusCity, viewport);
 
         const chips = [];

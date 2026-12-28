@@ -5,7 +5,9 @@
  */
 
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, "Segoe UI", sans-serif;
+  --font-display: "Bahnschrift", "SF Pro Display", "Avenir Next", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-sans: "Segoe UI Variable Text", "SF Pro Text", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "SF Mono", "JetBrains Mono", "Consolas", ui-monospace, monospace;
   --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
   --glass-bg: rgba(14, 24, 21, 0.66);
   --glass-bg-strong: rgba(11, 20, 17, 0.80);
@@ -70,9 +72,46 @@ body {
 
 /* Optical Typography */
 .view-title,
-.sis-title {
-  letter-spacing: -0.028em !important;
+.sis-title,
+.sis-number,
+.journey-title,
+.brand-wordmark {
+  font-family: var(--font-display) !important;
+  letter-spacing: -0.025em !important;
   font-weight: 700 !important;
+}
+
+.mono,
+.metric-value,
+.delta-value {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-quake-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple), transform 0.15s var(--ease-apple);
+}
+
+.recent-quake-row:hover {
+  background: rgba(180, 247, 151, 0.10);
+  border-color: rgba(180, 247, 151, 0.30);
+  transform: translateX(2px);
+}
+
+.recent-quake-row.is-latest {
+  border-color: rgba(255, 224, 130, 0.35);
+  background: rgba(255, 224, 130, 0.06);
 }
 
 .view-lead {
