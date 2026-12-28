@@ -11,13 +11,14 @@ import {
 } from "../format.js";
 import { TR } from "../i18n-tr.js";
 import { getState, setState } from "../store.js";
-import { refreshSources } from "../api.js";
+import { refreshSources, runAperture, runStrata } from "../api.js";
 import { createMetric } from "../components/metric.js";
 import { createSourceBadge } from "../components/source-badge.js";
 import { createSortableTable } from "../components/table.js";
 import { createAccordion, createAccordionGroup } from "../components/accordion.js";
 import { startTutorial } from "../components/tutorial.js";
 import { createMap, drawCountries, drawGraticule } from "../maps/base-map.js";
+import { project } from "../maps/projection.js";
 import { createGlobe3D } from "../maps/globe3d.js";
 import { drawEvents, drawIzmirMarker } from "../maps/event-layer.js";
 import { attachMapInteraction } from "../maps/interaction.js";
@@ -28,6 +29,9 @@ let globeInstance = null;
 let detachInteraction = null;
 let renderedPoints = [];
 let viewMode = "2d"; // "2d" | "3d"
+let quickMode = "raw"; // "raw" | "clusters" | "sensors"
+let quickClusterData = null;
+let quickSensorData = null;
 
 function getFocusCoords(focusCity) {
   if (!focusCity) return null;
@@ -112,6 +116,50 @@ export async function mount(container, state) {
 
   const selectedEvent = events.find((e) => e.id === state.selectedEventId) || maxEvent || null;
 
+  const quickResultEl = createElement("div", {
+    className: "pg-highlight",
+    style: "margin-top: 4px;",
+    textContent: "Şu an tüm gerçek depremleri görüyorsun. Yukarıdaki 3 tuştan birine basıp sonucu anında haritada gör."
+  });
+
+  async function applyQuickMode(mode) {
+    quickMode = mode;
+    if (mode === "clusters") {
+      quickResultEl.textContent = "Yakın depremler gruplanıyor…";
+      try {
+        const res = await runStrata({ eps_km: 100, eps_hours: 48, min_samples: 4, min_mag: 4.5 });
+        quickClusterData = res?.data || null;
+        const clusters = quickClusterData?.clusters || [];
+        const top = [...clusters].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
+        quickResultEl.textContent = top
+          ? `SONUÇ: ${formatInteger(quickClusterData.cluster_count)} ana grup bulundu! En kalabalığı: ${formatInteger(top.count)} deprem yan yana (en büyüğü ${formatMagnitude(top.max_mag)}).`
+          : "SONUÇ: Bu ay yoğun grup oluşmadı.";
+      } catch {
+        quickResultEl.textContent = "Gruplama verisi alınamadı.";
+      }
+      viewMode = "2d";
+      mapInstance?.redraw();
+    } else if (mode === "sensors") {
+      quickResultEl.textContent = "En iyi 8 sensör noktası yerleştiriliyor…";
+      try {
+        const res = await runAperture({ budget: 8, radius_km: 250, target_mode: "group" });
+        quickSensorData = res?.data || null;
+        const g = quickSensorData?.greedy;
+        const b = quickSensorData?.baseline;
+        quickResultEl.textContent = g
+          ? `SONUÇ: Yeşil 8 sensör yeni depremlerin ${formatInteger(g.test_covered)}/${formatInteger(g.test_total)} tanesini yakaladı. Basit yöntem ise ${formatInteger(b?.test_covered ?? 0)} yakaladı.`
+          : "Sensör planı hazır değil.";
+      } catch {
+        quickResultEl.textContent = "Sensör verisi alınamadı.";
+      }
+      viewMode = "2d";
+      mapInstance?.redraw();
+    } else {
+      quickResultEl.textContent = "Tüm gerçek depremler gösteriliyor. Bir tuşa basıp sonucu anında haritada gör.";
+      mapInstance?.redraw();
+    }
+  }
+
   // Header
   const header = createElement("header", { className: "view-header" }, [
     createElement("div", { className: "view-hero" }, [
@@ -120,24 +168,32 @@ export async function mount(container, state) {
       createElement("p", {
         className: "view-lead",
         textContent: TR.observatory.lead
-      })
+      }),
+      quickResultEl
     ]),
-    createElement("div", { className: "row" }, [
-      createElement("a", {
-        href: "#/story",
+    createElement("div", { className: "row", style: "flex-wrap:wrap;gap:8px;" }, [
+      createElement("button", {
+        type: "button",
         className: "btn btn-primary",
-        textContent: "3B Hikâyeyi Başlat →"
+        textContent: "1. Kümeleri Göster",
+        onClick: () => applyQuickMode("clusters")
+      }),
+      createElement("button", {
+        type: "button",
+        className: "btn btn-primary",
+        textContent: "2. 8 Sensör Yerleştir",
+        onClick: () => applyQuickMode("sensors")
       }),
       createElement("a", {
-        href: "#/strata",
+        href: "#/explore",
         className: "btn",
-        textContent: "1. Hemen dene: Grupla"
+        textContent: "3. Dalgayı Test Et →"
       }),
       createElement("button", {
         type: "button",
         className: "btn btn-ghost",
-        textContent: "1 dakikalık tur",
-        onClick: () => startTutorial()
+        textContent: "Sıfırla",
+        onClick: () => applyQuickMode("raw")
       })
     ])
   ]);
@@ -445,6 +501,41 @@ export async function mount(container, state) {
           viewport,
           selectedId: selectedEvent?.id || null
         });
+
+        // Overlay instant results when user clicks "1. Kümeleri Göster" or "2. 8 Sensör Yerleştir"
+        if (quickMode === "clusters" && quickClusterData?.members) {
+          const palette = ["#64F4AC", "#57C7FF", "#FFBD59", "#FF7A95", "#C4A0FF", "#6BE8D8"];
+          const byId = new Map(quickClusterData.members.filter((m) => m.cluster_id).map((m) => [m.event_id, m.cluster_id]));
+          for (const pt of renderedPoints) {
+            const cid = byId.get(pt.event?.id);
+            if (!cid) continue;
+            const c = palette[Math.max(0, parseInt(cid.replace(/\D/g, ""), 10) - 1) % palette.length];
+            ctx.fillStyle = c;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, (pt.r || 4) + 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (quickMode === "sensors" && quickSensorData?.greedy?.selected) {
+          const sel = quickSensorData.greedy.selected;
+          for (let i = 0; i < sel.length; i++) {
+            const s = sel[i];
+            const { x: px, y: py } = project(s.lon, s.lat, viewport);
+            ctx.save();
+            ctx.fillStyle = "rgba(100, 244, 172, 0.18)";
+            ctx.strokeStyle = "#64F4AC";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(px, py, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#FFFFFF";
+            ctx.font = "700 10px ui-monospace, monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(i + 1), px, py);
+            ctx.restore();
+          }
+        }
 
         // Highlight the 5 most recent real earthquakes right on the map!
         const recentTop = [...visibleEvents]

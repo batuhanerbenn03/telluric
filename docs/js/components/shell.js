@@ -41,15 +41,15 @@ function createBrandMark() {
 }
 
 const PRIMARY_NAV = [
-  { route: "story", icon: "orbit" },
-  { route: "explore", icon: "aperture" },
   { route: "observatory", icon: "observatory" },
-  { route: "strata", icon: "strata" },
-  { route: "orbit", icon: "orbit" },
-  { route: "aperture", icon: "aperture" }
+  { route: "story", icon: "orbit" },
+  { route: "explore", icon: "aperture" }
 ];
 
 const SECONDARY_NAV = [
+  { route: "strata", icon: "strata" },
+  { route: "orbit", icon: "orbit" },
+  { route: "aperture", icon: "aperture" },
   { route: "experiments", icon: "experiments" },
   { route: "sources", icon: "sources" },
   { route: "methods", icon: "methods" }

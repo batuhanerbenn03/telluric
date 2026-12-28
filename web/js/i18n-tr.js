@@ -7,14 +7,14 @@ export const TR = {
     headerMeta: "Gözlem verisi · UTC"
   },
   nav: {
-    story: { label: "3B Hikâye", code: "", hint: "Kaydırarak keşfet" },
-    explore: { label: "Analiz Lab", code: "", hint: "Gutenberg-Richter, Omori" },
-    observatory: { label: "Gözlemevi", code: "", hint: "Genel bakış" },
-    strata: { label: "STRATA", code: "01", hint: "Kümeleri bul" },
-    orbit: { label: "ORBIT", code: "02", hint: "Modeli sına" },
-    aperture: { label: "APERTURE", code: "03", hint: "Sensör planla" },
-    experiments: { label: "Deneyler", code: "", hint: "İndirilebilir arşiv" },
-    sources: { label: "Kaynaklar", code: "", hint: "28 doğrulanmış kayıt" },
+    story: { label: "3B Hikâye", code: "", hint: "Kaydırarak izle" },
+    explore: { label: "Erken Uyarı", code: "", hint: "Dalga süresi testi" },
+    observatory: { label: "Ana Sayfa", code: "", hint: "488 gerçek deprem" },
+    strata: { label: "STRATA", code: "01", hint: "Gruplama detayı" },
+    orbit: { label: "ORBIT", code: "02", hint: "Model testi detayı" },
+    aperture: { label: "APERTURE", code: "03", hint: "Sensör detayı" },
+    experiments: { label: "Deneyler", code: "", hint: "Kayıt arşivi" },
+    sources: { label: "Kaynaklar", code: "", hint: "28 açık kaynak" },
     methods: { label: "Yöntemler", code: "", hint: "Formüller ve sınırlar" }
   },
   actions: {
@@ -63,9 +63,9 @@ export const TR = {
     insufficientData: "Bilimsel değerlendirme için yeterli gözlem yok."
   },
   observatory: {
-    eyebrow: "KÜRESEL GÖZLEMEVİ · 488 GERÇEK DEPREM",
-    title: "Sınırlı bütçeyle en çok depremi nerede yakalarız?",
-    lead: "Deprem tahmini yapmaz. Gerçek USGS verisinden benzer depremleri gruplar (STRATA), geçmişin yenileri ne kadar açıkladığını ölçer (ORBIT) ve 8 sensörü en verimli noktalara koyar (APERTURE).",
+    eyebrow: "TELLURIC · 488 GERÇEK DEPREM",
+    title: "Bir tuşa bas, sonucu haritada gör.",
+    lead: "Deprem tahmini yapmaz. Gerçek USGS verisiyle benzer depremleri gruplar, 8 sensörün en iyi yerini bulur ve dalganın şehre kaç saniyede ulaşacağını hesaplar.",
     kpis: {
       count: "Gerçek deprem kaydı",
       maxMag: "En büyük şiddet",
