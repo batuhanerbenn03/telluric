@@ -588,6 +588,164 @@ export async function mount(container, state) {
     createElement("pre", { className: "pg-code", textContent: pySnippet })
   ]);
 
+  // ---- 09) Real-Time P-Wave / S-Wave Early Warning Horizon Simulator (S − P) ----
+  const VP_KM_S = 6.0;  // Typical upper-crust P-wave velocity (km/s)
+  const VS_KM_S = 3.5;  // Typical upper-crust S-wave velocity (km/s)
+  const psCanvas = createElement("canvas", { className: "pg-mini-canvas", role: "img", "aria-label": "P ve S dalgası erken uyarı ufku simülatörü" });
+  const psSummary = createElement("div", { className: "pg-highlight mono" });
+  const psPlayBtn = createElement("button", { type: "button", className: "btn btn-sm btn-primary", textContent: "Dalgayı Başlat" });
+  let psRunning = false;
+  let psRaf = null;
+  let psT = 0; // simulated seconds
+  let psSource = maxEv || events[events.length - 1];
+  let psTarget = CITIES[0];
+  let psSimScale = 12; // speed multiplier (12x real time)
+
+  function getPsMetrics() {
+    if (!psSource) return null;
+    const d = Math.max(1, haversineKm(psSource.lat, psSource.lon, psTarget.lat, psTarget.lon) || 1);
+    const tP = d / VP_KM_S;
+    const tS = d / VS_KM_S;
+    const warningSec = Math.max(0, tS - tP);
+    const blindZone = d < 35;
+    return { d, tP, tS, warningSec, blindZone };
+  }
+
+  function updatePsText() {
+    const m = getPsMetrics();
+    if (!m) { psSummary.textContent = "Veri bekleniyor…"; return; }
+    psSummary.textContent = m.blindZone
+      ? `KÖR BÖLGE (${formatDistanceKm(m.d, 1)}) · t_P=${m.tP.toFixed(1)}s · t_S=${m.tS.toFixed(1)}s · Erken uyarı süresi kritik (<5 s).`
+      : `${psTarget.name} (${formatDistanceKm(m.d, 0)}) · P: ${m.tP.toFixed(1)}s · S: ${m.tS.toFixed(1)}s · Hazırlık penceresi (S−P): +${m.warningSec.toFixed(1)} saniye`;
+  }
+
+  function drawPsFrame() {
+    const m = getPsMetrics();
+    const r = psCanvas.getBoundingClientRect();
+    const w = Math.max(300, Math.round(r.width || 900));
+    const h = 230;
+    psCanvas.width = w; psCanvas.height = h;
+    const ctx = psCanvas.getContext("2d");
+    ctx.fillStyle = "#081210"; ctx.fillRect(0, 0, w, h);
+    if (!m) return;
+
+    const padX = 56;
+    const lineY = 104;
+    const startX = padX;
+    const endX = w - padX;
+    const spanPx = Math.max(120, endX - startX);
+    const pxPerKm = spanPx / m.d;
+
+    // Geodesic axis
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(startX, lineY); ctx.lineTo(endX, lineY); ctx.stroke();
+
+    // Expanding P-wave (turquoise) & S-wave (amber) wavefronts along real distance
+    const rP = Math.min(m.d * 1.15, psT * VP_KM_S) * pxPerKm;
+    const rS = Math.min(m.d * 1.15, psT * VS_KM_S) * pxPerKm;
+
+    // Blind zone shaded ring near epicenter
+    const bzPx = Math.min(spanPx * 0.25, 35 * pxPerKm);
+    ctx.fillStyle = "rgba(255, 134, 134, 0.14)";
+    ctx.beginPath(); ctx.arc(startX, lineY, Math.max(10, bzPx), 0, Math.PI * 2); ctx.fill();
+
+    if (rP > 2) {
+      ctx.strokeStyle = "#76DBD4";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(startX, lineY, rP, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (rS > 2) {
+      ctx.strokeStyle = "#FFB76C";
+      ctx.lineWidth = 2.6;
+      ctx.fillStyle = "rgba(255, 183, 108, 0.08)";
+      ctx.beginPath(); ctx.arc(startX, lineY, rS, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Epicenter & target city nodes
+    ctx.fillStyle = "#FF8686";
+    ctx.beginPath(); ctx.arc(startX, lineY, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#FFE082";
+    ctx.beginPath(); ctx.arc(endX, lineY, 5.5, 0, Math.PI * 2); ctx.fill();
+
+    ctx.font = "600 11px ui-monospace, monospace";
+    ctx.fillStyle = "#F3F6EE";
+    ctx.fillText(`Odak (${formatMagnitude(psSource.mag)})`, startX - 10, lineY - 22);
+    ctx.textAlign = "right";
+    ctx.fillText(`${psTarget.name} · ${formatDistanceKm(m.d, 0)}`, endX + 10, lineY - 22);
+    ctx.textAlign = "left";
+
+    // Synchronized synthetic P / S arrival seismogram trace along bottom
+    const sigY = 186;
+    const maxSigT = m.tS * 1.18;
+    ctx.strokeStyle = "rgba(255,255,255,0.10)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(startX, sigY); ctx.lineTo(endX, sigY); ctx.stroke();
+
+    ctx.strokeStyle = "#B4F797";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const samples = 180;
+    const drawUntil = psRunning || psT > 0 ? Math.min(maxSigT, psT) : maxSigT;
+    for (let i = 0; i <= samples; i++) {
+      const tt = (i / samples) * maxSigT;
+      if (tt > drawUntil) break;
+      const x = startX + (tt / maxSigT) * spanPx;
+      let amp = 0;
+      if (tt >= m.tP && tt < m.tS) amp = Math.sin((tt - m.tP) * 9) * 8 * Math.exp(-(tt - m.tP) / Math.max(8, m.warningSec));
+      else if (tt >= m.tS) amp = Math.sin((tt - m.tS) * 14) * 24 * Math.exp(-(tt - m.tS) / Math.max(12, m.tS * 0.16));
+      if (i === 0) ctx.moveTo(x, sigY - amp); else ctx.lineTo(x, sigY - amp);
+    }
+    ctx.stroke();
+
+    const pX = startX + (m.tP / maxSigT) * spanPx;
+    const sX = startX + (m.tS / maxSigT) * spanPx;
+    ctx.fillStyle = "#76DBD4"; ctx.fillText(`P (${m.tP.toFixed(0)}s)`, pX - 18, sigY + 24);
+    ctx.fillStyle = "#FFB76C"; ctx.fillText(`S (${m.tS.toFixed(0)}s)`, sX - 18, sigY + 24);
+  }
+
+  function stepPs() {
+    if (!psRunning) return;
+    const m = getPsMetrics();
+    if (!m) return;
+    const speed = Math.max(m.tS / 5.5, 4); // ~5.5s crisp animation regardless of distance
+    psT += 0.016 * speed;
+    drawPsFrame();
+    if (psT >= m.tS * 1.18) {
+      psRunning = false;
+      psPlayBtn.textContent = "Tekrar Başlat";
+      return;
+    }
+    psRaf = requestAnimationFrame(stepPs);
+  }
+
+  psPlayBtn.addEventListener("click", () => {
+    psT = 0;
+    psRunning = true;
+    psPlayBtn.textContent = "Simülasyon Çalışıyor…";
+    if (psRaf) cancelAnimationFrame(psRaf);
+    psRaf = requestAnimationFrame(stepPs);
+  });
+
+  const psCard = createElement("section", { className: "panel stack", style: "gap:10px;" }, [
+    createElement("div", { className: "row-between", style: "flex-wrap:wrap;gap:8px;" }, [
+      createElement("span", { className: "panel-label", textContent: "09 · P-DALGASI / S-DALGASI ERKEN UYARI UFKU (S − P SİMÜLATÖRÜ)" }),
+      createElement("div", { className: "row", style: "flex-wrap:wrap;gap:6px;" }, [
+        ...CITIES.slice(0, 4).map((c) => createElement("button", {
+          type: "button", className: "btn btn-sm", textContent: c.name,
+          onClick: () => { psTarget = c; psT = 0; psRunning = false; psPlayBtn.textContent = "Dalgayı Başlat"; updatePsText(); drawPsFrame(); }
+        })),
+        psPlayBtn
+      ])
+    ]),
+    createElement("p", {
+      className: "muted", style: "font-size:0.82rem;margin:0;",
+      textContent: "Üst kabuk hız modeli: Vp = 6,0 km/s (turkuaz ilk dalga), Vs = 3,5 km/s (kehribar yıkıcı dalga). Kırmızı bölge: yaklaşık 35 km erken uyarı kör bölgesi."
+    }),
+    psSummary,
+    psCanvas
+  ]);
+
   function downloadSummaryJson() {
     const payload = {
       project: "TELLURIC Analiz Laboratuvarı",
@@ -610,6 +768,7 @@ export async function mount(container, state) {
     header,
     kpiStrip,
     mapSection,
+    psCard,
     createElement("div", { className: "pg-two-col" }, [grCard, energyCard]),
     createElement("div", { className: "pg-two-col" }, [depthCard, omoriCard]),
     createElement("div", { className: "pg-two-col" }, [cityCard, regionCard]),
@@ -617,6 +776,7 @@ export async function mount(container, state) {
   );
 
   selectCity(activeCity);
+  updatePsText();
 
   runAperture({ budget: 8, radius_km: 250, target_mode: "group" })
     .then((r) => {
@@ -627,13 +787,14 @@ export async function mount(container, state) {
     })
     .catch(() => { updateResilienceLine(); drawMainMap(); });
 
-  requestAnimationFrame(() => { drawMainMap(); drawGR(); drawDepthSection(); drawOmori(); });
+  requestAnimationFrame(() => { drawMainMap(); drawPsFrame(); drawGR(); drawDepthSection(); drawOmori(); });
 
-  const onResize = () => { drawMainMap(); drawGR(); drawDepthSection(); drawOmori(); };
+  const onResize = () => { drawMainMap(); drawPsFrame(); drawGR(); drawDepthSection(); drawOmori(); };
   window.addEventListener("resize", onResize);
 
   cleanupFn = () => {
     clearInterval(playTimer);
+    if (psRaf) cancelAnimationFrame(psRaf);
     window.removeEventListener("resize", onResize);
   };
 }
