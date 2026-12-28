@@ -39,7 +39,7 @@
   height: calc(100vh - 56px);
   width: 100%;
   overflow: hidden;
-  background: #030706;
+  background: var(--bg, #090F0E);
   cursor: grab;
   touch-action: pan-y;
 }

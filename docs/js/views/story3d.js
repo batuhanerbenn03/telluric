@@ -126,28 +126,28 @@ function buildStarSprite(rgb, size, spikes = false) {
   return off;
 }
 
-/** Pre-render a realistic dark-sky Milky Way band (neutral silver/slate/warm galactic dust) */
+/** Pre-render the Milky Way backdrop in TELLURIC's own carbon-emerald palette (#142622 → #0D1513 → #090F0E) */
 function buildBackdropCanvas(w, h) {
   const off = document.createElement("canvas");
   off.width = Math.max(1, w);
   off.height = Math.max(1, h);
   const ctx = off.getContext("2d");
 
-  const bg = ctx.createRadialGradient(w * 0.68, h * 0.48, 30, w * 0.62, h * 0.5, Math.max(w, h) * 0.94);
-  bg.addColorStop(0, "#0A0E16");
-  bg.addColorStop(0.5, "#05070B");
-  bg.addColorStop(1, "#010204");
+  const bg = ctx.createRadialGradient(w * 0.68, h * 0.48, 30, w * 0.60, h * 0.5, Math.max(w, h) * 0.94);
+  bg.addColorStop(0, "#162A25");
+  bg.addColorStop(0.48, "#0E1916");
+  bg.addColorStop(1, "#090F0E");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle realistic diagonal Milky Way dust glow
+  // Subtle realistic diagonal Milky Way dust glow matched to TELLURIC's atmospheric tone
   ctx.save();
   ctx.translate(w * 0.52, h * 0.46);
   ctx.rotate(-0.42);
   const clouds = [
-    { x: -w * 0.24, y: 0, rx: w * 0.55, ry: h * 0.14, c: "rgba(154, 170, 198, 0.08)" },
-    { x: w * 0.06, y: -8, rx: w * 0.42, ry: h * 0.12, c: "rgba(214, 198, 174, 0.075)" },
-    { x: w * 0.26, y: 12, rx: w * 0.34, ry: h * 0.10, c: "rgba(176, 186, 212, 0.06)" }
+    { x: -w * 0.24, y: 0, rx: w * 0.55, ry: h * 0.14, c: "rgba(147, 178, 166, 0.085)" },
+    { x: w * 0.06, y: -8, rx: w * 0.42, ry: h * 0.12, c: "rgba(218, 210, 190, 0.07)" },
+    { x: w * 0.26, y: 12, rx: w * 0.34, ry: h * 0.10, c: "rgba(162, 196, 184, 0.06)" }
   ];
   for (const cl of clouds) {
     ctx.save();
