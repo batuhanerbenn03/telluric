@@ -8,7 +8,7 @@ export const TR = {
   },
   nav: {
     story: { label: "3B Hikâye", code: "", hint: "Kaydırarak keşfet" },
-    explore: { label: "Oyun Alanı", code: "", hint: "Yarış, zaman, enerji" },
+    explore: { label: "Analiz Lab", code: "", hint: "Gutenberg-Richter, Omori" },
     observatory: { label: "Gözlemevi", code: "", hint: "Genel bakış" },
     strata: { label: "STRATA", code: "01", hint: "Kümeleri bul" },
     orbit: { label: "ORBIT", code: "02", hint: "Modeli sına" },

@@ -5,7 +5,7 @@ import { createElement } from "../format.js";
 
 const COMMANDS = [
   { label: "3B Hikâye (SİSMOGRAF)", hint: "#/story", href: "#/story" },
-  { label: "Oyun Alanı (İnsan vs Bilgisayar)", hint: "#/explore", href: "#/explore" },
+  { label: "Analiz Laboratuvarı (Gutenberg-Richter, Omori)", hint: "#/explore", href: "#/explore" },
   { label: "Gözlemevi (Ana Harita)", hint: "#/observatory", href: "#/observatory" },
   { label: "01 · STRATA (Deprem Gruplama)", hint: "#/strata", href: "#/strata" },
   { label: "02 · ORBIT (Model Testi)", hint: "#/orbit", href: "#/orbit" },

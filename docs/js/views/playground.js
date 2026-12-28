@@ -1,17 +1,13 @@
 /**
- * TELLURIC — Oyun Alanı (#/explore)
- * Ultra-simple, interactive seismic playground packing 12+ real working tools in everyday Turkish:
- *   1. İnsan vs. Algoritma (click 8 sensors on world map)
- *   2. Zaman Yolculuğu (play/pause 30 days + optional Web Audio seismic pulses)
- *   3. Şehir Seçici (İzmir, İstanbul, Ankara, Tokyo, San Francisco, Santiago)
- *   4. Enerji Karşılaştırıcı (real Gutenberg-Richter formula)
- *   5. Derinlik Kesiti (0–700 km real catalog cross-section)
- *   6. İki Dönem Kıyaslama (İlk 15 gün vs Son 15 gün slider curtain)
- *   7. Sensör Arızası Testi (dayanıklılık simülasyonu)
- *   8. Bölge Karşılaştırma (Ege/TR vs Japonya vs Şili vs Endonezya)
- *   9. Artçı Şok Zaman Eğrisi (nearest real events after biggest quake)
- *  10. Levha Sınırları (major plate boundary guide overlay)
- *  11. PNG Skor Kartı indir + Rapor Yazdır/PDF + Paylaşılabilir Link + Python kodu kopyala
+ * TELLURIC — Analiz Laboratuvarı (#/explore)
+ * Official quantitative seismology workbench computed live on the 488 verified USGS M4.5+ records:
+ *   1. Zamansal Oynatma, Tektonik Levha Sınırları ve Ağ Dayanıklılığı (N-1 / N-2 sensör kaybı)
+ *   2. Gutenberg-Richter Frekans-Büyüklük Yasası (log10 N = a - bM, Aki MLE b-değeri grafiği)
+ *   3. Sismik Moment (M₀, Kanamori 1977) ve Yayınlanan Enerji (E_s) Hesaplayıcı
+ *   4. Derinlik Profili (Wadati-Benioff 0–700 km kesiti & Sığ/Orta/Derin sınıflaması)
+ *   5. Omori Artçı Şok Zaman Serisi (ana şok sonrası 350 km içi takip kayıtları)
+ *   6. Bölgesel Sismisite Matrisi & Referans Şehir Jeodezik Mesafesi
+ *   7. Yeniden Üretilebilirlik: PDF Rapor, JSON Özet ve Python/NumPy Kodu
  */
 import {
   createElement,
@@ -33,34 +29,60 @@ const CITIES = [
 ];
 
 const REGIONS = [
-  { id: "tr", name: "Türkiye / Ege", latMin: 34, latMax: 43, lonMin: 24, lonMax: 45 },
-  { id: "jp", name: "Japonya", latMin: 30, latMax: 46, lonMin: 129, lonMax: 146 },
-  { id: "cl", name: "Şili", latMin: -56, latMax: -17, lonMin: -76, lonMax: -66 },
-  { id: "id", name: "Endonezya", latMin: -11, latMax: 6, lonMin: 95, lonMax: 141 }
+  { id: "tr", name: "Türkiye / Doğu Akdeniz", latMin: 34, latMax: 43, lonMin: 24, lonMax: 45 },
+  { id: "jp", name: "Japonya Çukuru", latMin: 30, latMax: 46, lonMin: 129, lonMax: 146 },
+  { id: "cl", name: "Şili / And Kuşağı", latMin: -56, latMax: -17, lonMin: -76, lonMax: -66 },
+  { id: "id", name: "Endonezya / Sunda Yayı", latMin: -11, latMax: 6, lonMin: 95, lonMax: 141 }
 ];
 
-// Simplified major tectonic plate boundary polylines for clear visual intuition
 const PLATE_LINES = [
-  [[140, 35], [145, 45], [160, 52], [178, 52]], // NW Pacific
-  [[-175, 52], [-155, 58], [-135, 56], [-125, 46], [-122, 36], [-115, 28], [-105, 18], [-88, 12], [-78, 2], [-72, -18], [-72, -38], [-75, -55]], // Ring of Fire East
-  [[120, 22], [126, 12], [128, 0], [116, -8], [104, -6], [94, 4], [92, 16]], // SE Asia / Sunda
-  [[150, -10], [168, -16], [178, -22], [175, -40], [166, -48]], // Tonga / NZ
-  [[-30, 68], [-28, 50], [-32, 32], [-42, 12], [-14, -6], [-14, -30], [-16, -54]], // Mid-Atlantic
-  [[-10, 36], [14, 38], [26, 36], [36, 37], [46, 34], [62, 26], [78, 30], [92, 26], [100, 18]] // Alpine-Himalayan
+  [[140, 35], [145, 45], [160, 52], [178, 52]],
+  [[-175, 52], [-155, 58], [-135, 56], [-125, 46], [-122, 36], [-115, 28], [-105, 18], [-88, 12], [-78, 2], [-72, -18], [-72, -38], [-75, -55]],
+  [[120, 22], [126, 12], [128, 0], [116, -8], [104, -6], [94, 4], [92, 16]],
+  [[150, -10], [168, -16], [178, -22], [175, -40], [166, -48]],
+  [[-30, 68], [-28, 50], [-32, 32], [-42, 12], [-14, -6], [-14, -30], [-16, -54]],
+  [[-10, 36], [14, 38], [26, 36], [36, 37], [46, 34], [62, 26], [78, 30], [92, 26], [100, 18]]
 ];
 
 function proj(lon, lat, w, h) {
   return { x: ((lon + 180) / 360) * w, y: ((90 - lat) / 180) * h };
 }
-function unproj(x, y, w, h) {
-  return { lon: (x / w) * 360 - 180, lat: 90 - (y / h) * 180 };
+
+function seismicEnergyJ(mag) {
+  return Math.pow(10, 1.5 * mag + 4.8);
+}
+
+function seismicMomentNm(mag) {
+  return Math.pow(10, 1.5 * mag + 9.1);
+}
+
+function formatSci(val) {
+  if (!Number.isFinite(val) || val <= 0) return "—";
+  const exp = Math.floor(Math.log10(val));
+  const mant = val / Math.pow(10, exp);
+  return `${mant.toFixed(2).replace(".", ",")} × 10^${exp}`;
+}
+
+function computeGutenbergRichter(events, mc = 4.5) {
+  const sample = events.filter((e) => (e.mag ?? 0) >= mc);
+  const n = sample.length;
+  if (n < 5) return null;
+  const meanM = sample.reduce((s, e) => s + Number(e.mag), 0) / n;
+  const dm = 0.05;
+  const bValue = Math.log10(Math.E) / Math.max(0.05, meanM - (mc - dm));
+  const aValue = Math.log10(n) + bValue * mc;
+  const bins = [];
+  for (let m = mc; m <= 7.8; m += 0.25) {
+    const cum = sample.filter((e) => Number(e.mag) >= m).length;
+    if (cum > 0) bins.push({ m: Number(m.toFixed(2)), cum, logN: Math.log10(cum) });
+  }
+  return { mc, n, meanM, bValue, aValue, bins };
 }
 
 function drawBaseMap(ctx, worldMap, w, h, showPlates) {
   ctx.fillStyle = "#0B1613";
   ctx.fillRect(0, 0, w, h);
 
-  // Graticule
   ctx.strokeStyle = "rgba(150, 185, 170, 0.09)";
   ctx.lineWidth = 1;
   for (let lon = -180; lon <= 180; lon += 30) {
@@ -72,8 +94,7 @@ function drawBaseMap(ctx, worldMap, w, h, showPlates) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
 
-  // Countries
-  ctx.fillStyle = "rgba(28, 54, 46, 0.9)";
+  ctx.fillStyle = "rgba(28, 54, 46, 0.90)";
   ctx.strokeStyle = "rgba(120, 200, 165, 0.22)";
   ctx.lineWidth = 0.8;
   for (const feat of worldMap?.features || []) {
@@ -94,11 +115,10 @@ function drawBaseMap(ctx, worldMap, w, h, showPlates) {
     }
   }
 
-  // Plate boundary guide lines
   if (showPlates) {
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 164, 96, 0.58)";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "rgba(255, 176, 108, 0.62)";
+    ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 4]);
     for (const line of PLATE_LINES) {
       ctx.beginPath();
@@ -123,41 +143,21 @@ export async function mount(container, state) {
   const minT = events[0]?.time_ms || 0;
   const maxT = events[events.length - 1]?.time_ms || 1;
   const midT = minT + (maxT - minT) * 0.5;
-  const testEvents = events.slice(Math.floor(events.length * 0.88)); // held-out latest ~12%
+  const testEvents = events.slice(Math.floor(events.length * 0.88));
+  const totalEnergy = events.reduce((s, e) => s + seismicEnergyJ(Number(e.mag ?? 4.5)), 0) || 1;
 
-  let userPins = [];       // [{ lon, lat }] up to 8
-  let showAlgo = true;
   let showPlates = true;
+  let showSensors = true;
   let algoPins = [];
-  let algoCovered = 0;
   let algoTotal = testEvents.length || 1;
-  let droppedSensors = 0;  // 0, 1, or 2 failure simulation
-  let timeCutoff = 1.0;    // 0..1 time travel
-  let curtainPct = 50;     // 0..100 split curtain
+  let droppedSensors = 0;
+  let timeCutoff = 1.0;
+  let curtainPct = 50;
   let playing = false;
-  let soundOn = false;
-  let audioCtx = null;
   let playTimer = null;
   let activeCity = CITIES[0];
-  let magA = 5.0;
-  let magB = 7.4;
 
-  function beep(mag) {
-    if (!soundOn) return;
-    try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = Math.max(85, 290 - (mag - 4.5) * 52);
-      gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.15);
-    } catch { /* ignore audio block */ }
-  }
+  const gr = computeGutenbergRichter(events, 4.5);
 
   function countCovered(pins, radiusKm = 250) {
     if (!pins.length) return 0;
@@ -173,234 +173,350 @@ export async function mount(container, state) {
   // ---- Header ----
   const header = createElement("header", { className: "view-header" }, [
     createElement("div", { className: "view-hero" }, [
-      createElement("span", { className: "eyebrow", textContent: "OYUN ALANI · HERKES İÇİN" }),
-      createElement("h1", { className: "view-title", textContent: "Tıkla, oyna, depremleri kendin keşfet." }),
+      createElement("span", { className: "eyebrow", textContent: "TELLURIC · ANALİZ LABORATUVARI" }),
+      createElement("h1", { className: "view-title", textContent: "Nicel sismoloji ve ağ dayanıklılığı." }),
       createElement("p", {
         className: "view-lead",
-        textContent: "Teknik bilgi gerekmiyor: 8 sensör koyup bilgisayarla yarış, zamanı ileri sar, levha sınırlarını aç, enerjileri ve şehirleri karşılaştır."
+        textContent: "Doğrulanmış 488 gerçek USGS kaydı üzerinde Gutenberg-Richter dağılımı, sismik enerji ve moment hesabı, derinlik kesiti, Omori artçı analizi ve sensör ağı dayanıklılık testi."
       })
     ]),
     createElement("div", { className: "row", style: "flex-wrap:wrap;gap:8px;" }, [
-      createElement("button", { type: "button", className: "btn btn-primary", textContent: "Skor Kartı İndir (PNG)", onClick: () => downloadScoreCard() }),
+      createElement("button", { type: "button", className: "btn btn-primary", textContent: "JSON Özet İndir", onClick: () => downloadSummaryJson() }),
       createElement("button", { type: "button", className: "btn", textContent: "Rapor Yazdır / PDF", onClick: () => window.print() }),
-      createElement("button", { type: "button", className: "btn", textContent: "Linki Kopyala", onClick: (e) => {
+      createElement("button", { type: "button", className: "btn", textContent: "Bağlantıyı Kopyala", onClick: (e) => {
         navigator.clipboard?.writeText(location.href);
-        e.currentTarget.textContent = "Kopyalandı ✓";
-        setTimeout(() => { e.target.textContent = "Linki Kopyala"; }, 1800);
+        e.currentTarget.textContent = "Kopyalandı";
+        setTimeout(() => { e.target.textContent = "Bağlantıyı Kopyala"; }, 1800);
       } })
     ])
   ]);
 
-  // ---- 1) İnsan vs. Algoritma + Zaman Yolculuğu + Levha Sınırları + Sürgülü Perde ----
-  const gameCanvas = createElement("canvas", { className: "pg-map-canvas", role: "img", "aria-label": "İnteraktif deprem oyun haritası" });
-  const scoreEl = createElement("div", { className: "pg-score-line", textContent: "Haritaya tıklayıp 8 sensör koy!" });
-  const timeLabel = createElement("span", { className: "mono", textContent: "Tüm 30 gün (488 deprem)" });
-  const playBtn = createElement("button", { type: "button", className: "btn btn-sm btn-primary", textContent: "▶ Oynat" });
-  const soundBtn = createElement("button", { type: "button", className: "btn btn-sm", textContent: "🔇 Ses Kapalı" });
-  const plateBtn = createElement("button", { type: "button", className: "btn btn-sm is-on", textContent: "Levha Sınırları: Açık" });
-  const algoBtn = createElement("button", { type: "button", className: "btn btn-sm is-on", textContent: "Bilgisayar (8): Açık" });
+  // ---- Top Scientific KPI Row ----
+  const shallowCount = events.filter((e) => (e.depth_km ?? 0) <= 70).length;
+  const interCount = events.filter((e) => (e.depth_km ?? 0) > 70 && (e.depth_km ?? 0) <= 300).length;
+  const deepCount = events.filter((e) => (e.depth_km ?? 0) > 300).length;
+  const maxEv = [...events].sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0))[0];
 
+  const kpiStrip = createElement("section", { className: "kpi-grid", "aria-label": "Laboratuvar özet göstergeleri" }, [
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "Gutenberg-Richter b-değeri" }),
+      createElement("span", { className: "metric-value mono", textContent: gr ? gr.bValue.toFixed(2).replace(".", ",") : "—" }),
+      createElement("span", { className: "metric-desc", textContent: "Aki MLE tahmini (Mc = 4,5)" })
+    ]),
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "Toplam Yayınlanan Enerji" }),
+      createElement("span", { className: "metric-value mono", textContent: formatSci(totalEnergy) }),
+      createElement("span", { className: "metric-desc", textContent: "Joule (Gutenberg-Richter E_s)" })
+    ]),
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "Derinlik Dağılımı" }),
+      createElement("span", { className: "metric-value mono", textContent: `${shallowCount} / ${interCount} / ${deepCount}` }),
+      createElement("span", { className: "metric-desc", textContent: "Sığ (≤70) · Orta · Derin (>300 km)" })
+    ]),
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "En Yüksek Büyüklük" }),
+      createElement("span", { className: "metric-value mono", textContent: maxEv ? formatMagnitude(maxEv.mag, maxEv.mag_type) : "—" }),
+      createElement("span", { className: "metric-desc", textContent: maxEv ? (maxEv.place || maxEv.id) : "—" })
+    ])
+  ]);
+
+  // ---- 1) Temporal Replay + Tectonic Plates + Sensor Resilience (N-1 / N-2) ----
+  const mapCanvas = createElement("canvas", { className: "pg-map-canvas", role: "img", "aria-label": "Zamansal ve tektonik gözlem haritası" });
+  const statusLine = createElement("div", { className: "pg-score-line", textContent: "Ağ dayanıklılığı verisi yükleniyor…" });
+  const timeLabel = createElement("span", { className: "mono", textContent: `30 gün (${events.length} kayıt)` });
+  const playBtn = createElement("button", { type: "button", className: "btn btn-sm btn-primary", textContent: "Oynat" });
+  const plateBtn = createElement("button", { type: "button", className: "btn btn-sm", textContent: "Levha Sınırları: Açık" });
+  const sensorBtn = createElement("button", { type: "button", className: "btn btn-sm", textContent: "Sensör Ağı: Açık" });
   const timeSlider = createElement("input", { type: "range", min: "0.05", max: "1", step: "0.02", value: "1", className: "pg-range" });
   const curtainSlider = createElement("input", { type: "range", min: "0", max: "100", step: "1", value: "50", className: "pg-range" });
 
-  function updateScore() {
-    const userHit = countCovered(userPins);
-    const activeAlgo = algoPins.slice(0, Math.max(0, algoPins.length - droppedSensors));
-    const algoHit = activeAlgo.length ? countCovered(activeAlgo) : algoCovered;
-    const uPct = formatPercent(userHit / Math.max(1, algoTotal), 1);
-    const aPct = formatPercent(algoHit / Math.max(1, algoTotal), 1);
-    if (userPins.length === 0) {
-      scoreEl.textContent = `Haritaya tıkla → 8 sensör koy (Sen: 0/8) · Akıllı Bilgisayar: ${algoHit}/${algoTotal} (${aPct})`;
-    } else if (userPins.length < 8) {
-      scoreEl.textContent = `Sen (${userPins.length}/8): ${userHit}/${algoTotal} (${uPct}) · Bilgisayar: ${algoHit}/${algoTotal} (${aPct})`;
-    } else {
-      const winner = userHit > algoHit ? "Tebrikler, bilgisayarı yendin! 🏆" : userHit === algoHit ? "Berabere! Harika seçim." : "Bilgisayar önde — bir daha dene!";
-      scoreEl.textContent = `Sen (8/8): ${userHit}/${algoTotal} (${uPct}) · Bilgisayar: ${algoHit}/${algoTotal} (${aPct}) — ${winner}`;
+  function updateResilienceLine() {
+    if (!algoPins.length) {
+      statusLine.textContent = "APERTURE sensör ağı çözümleri bekleniyor…";
+      return;
     }
+    const active = algoPins.slice(0, Math.max(0, algoPins.length - droppedSensors));
+    const fullCov = countCovered(algoPins);
+    const activeCov = countCovered(active);
+    const dropPct = fullCov > 0 ? ((fullCov - activeCov) / fullCov) * 100 : 0;
+    statusLine.textContent = droppedSensors === 0
+      ? `Nominal Ağ (${active.length}/${algoPins.length} aktif): ${activeCov}/${algoTotal} test kaydı kapsandı (${formatPercent(activeCov / Math.max(1, algoTotal), 1)}).`
+      : `Arıza Senaryosu (N−${droppedSensors}, ${active.length} aktif): kapsama ${activeCov}/${algoTotal} (%${dropPct.toFixed(1).replace(".", ",")} göreceli kayıp).`;
   }
 
-  function drawGameMap() {
-    const rect = gameCanvas.getBoundingClientRect();
+  function drawMainMap() {
+    const rect = mapCanvas.getBoundingClientRect();
     const w = Math.max(300, Math.round(rect.width || 900));
-    const h = Math.max(220, Math.round(rect.height || 410));
+    const h = Math.max(220, Math.round(rect.height || 390));
     const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
-    if (gameCanvas.width !== Math.round(w * dpr) || gameCanvas.height !== Math.round(h * dpr)) {
-      gameCanvas.width = Math.round(w * dpr);
-      gameCanvas.height = Math.round(h * dpr);
+    if (mapCanvas.width !== Math.round(w * dpr) || mapCanvas.height !== Math.round(h * dpr)) {
+      mapCanvas.width = Math.round(w * dpr);
+      mapCanvas.height = Math.round(h * dpr);
     }
-    const ctx = gameCanvas.getContext("2d");
+    const ctx = mapCanvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     drawBaseMap(ctx, worldMap, w, h, showPlates);
 
-    // Split curtain divider (İlk 15 gün left / Son 15 gün right)
     const splitX = (curtainPct / 100) * w;
     const cutoffMs = minT + (maxT - minT) * timeCutoff;
-
     for (const ev of events) {
       if ((ev.time_ms || 0) > cutoffMs) continue;
       const p = proj(ev.lon, ev.lat, w, h);
-      const isSecondHalf = (ev.time_ms || 0) >= midT;
-      // Show period contrast clearly across curtain
-      if (p.x < splitX && isSecondHalf) continue;
-      if (p.x >= splitX && !isSecondHalf && curtainPct > 0 && curtainPct < 100) continue;
-      const r = Math.max(2.2, (Number(ev.mag ?? 4.5) - 3.6) * 2.1);
-      ctx.fillStyle = isSecondHalf ? "rgba(180, 247, 151, 0.85)" : "rgba(118, 219, 212, 0.72)";
+      const isSecond = (ev.time_ms || 0) >= midT;
+      if (curtainPct > 0 && curtainPct < 100) {
+        if (p.x < splitX && isSecond) continue;
+        if (p.x >= splitX && !isSecond) continue;
+      }
+      const r = Math.max(2.1, (Number(ev.mag ?? 4.5) - 3.6) * 2.0);
+      ctx.fillStyle = isSecond ? "rgba(180, 247, 151, 0.84)" : "rgba(118, 219, 212, 0.72)";
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Curtain hairline
     if (curtainPct > 2 && curtainPct < 98) {
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = 1.25;
       ctx.beginPath(); ctx.moveTo(splitX, 0); ctx.lineTo(splitX, h); ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.font = "600 11px system-ui, sans-serif";
-      ctx.fillText("← İlk 15 gün", Math.max(8, splitX - 84), 18);
-      ctx.fillText("Son 15 gün →", Math.min(w - 92, splitX + 8), 18);
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.font = "600 10px ui-monospace, monospace";
+      ctx.fillText("İLK 15 GÜN", Math.max(8, splitX - 78), 16);
+      ctx.fillText("SON 15 GÜN", Math.min(w - 82, splitX + 8), 16);
     }
 
-    // Active city marker
     const cp = proj(activeCity.lon, activeCity.lat, w, h);
-    ctx.strokeStyle = "#FFE082";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#FFE082"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cp.x, cp.y, 7, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "#FFE082";
-    ctx.font = "700 11px system-ui, sans-serif";
+    ctx.fillStyle = "#FFE082"; ctx.font = "600 11px system-ui, sans-serif";
     ctx.fillText(activeCity.name, cp.x + 10, cp.y + 4);
 
-    // Algorithm sensor rings (respecting failure test!)
-    if (showAlgo && algoPins.length) {
-      const activeAlgo = algoPins.slice(0, Math.max(0, algoPins.length - droppedSensors));
-      for (let i = 0; i < activeAlgo.length; i++) {
-        const s = activeAlgo[i];
-        const p = proj(s.lon, s.lat, w, h);
-        ctx.fillStyle = "rgba(180, 247, 151, 0.16)";
+    if (showSensors && algoPins.length) {
+      const active = algoPins.slice(0, Math.max(0, algoPins.length - droppedSensors));
+      for (let i = 0; i < active.length; i++) {
+        const p = proj(active[i].lon, active[i].lat, w, h);
+        ctx.fillStyle = "rgba(180, 247, 151, 0.14)";
         ctx.strokeStyle = "#B4F797";
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "600 10px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`S${i + 1}`, p.x, p.y + 3);
+        ctx.textAlign = "left";
       }
-      // Show failed sensors as red X
       if (droppedSensors > 0) {
         for (const s of algoPins.slice(algoPins.length - droppedSensors)) {
           const p = proj(s.lon, s.lat, w, h);
-          ctx.strokeStyle = "#FF8686";
-          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = "#FF8686"; ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.moveTo(p.x - 8, p.y - 8); ctx.lineTo(p.x + 8, p.y + 8);
-          ctx.moveTo(p.x + 8, p.y - 8); ctx.lineTo(p.x - 8, p.y + 8);
+          ctx.moveTo(p.x - 7, p.y - 7); ctx.lineTo(p.x + 7, p.y + 7);
+          ctx.moveTo(p.x + 7, p.y - 7); ctx.lineTo(p.x - 7, p.y + 7);
           ctx.stroke();
         }
       }
     }
-
-    // User-placed sensor pins (blue rings)
-    for (let i = 0; i < userPins.length; i++) {
-      const s = userPins[i];
-      const p = proj(s.lon, s.lat, w, h);
-      ctx.fillStyle = "rgba(92, 200, 255, 0.22)";
-      ctx.strokeStyle = "#5CC8FF";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 10px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(String(i + 1), p.x, p.y + 3);
-      ctx.textAlign = "left";
-    }
   }
-
-  gameCanvas.addEventListener("click", (e) => {
-    if (userPins.length >= 8) return;
-    const r = gameCanvas.getBoundingClientRect();
-    const { lon, lat } = unproj(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
-    userPins.push({ lon, lat });
-    beep(5.6);
-    updateScore();
-    drawGameMap();
-  });
 
   timeSlider.addEventListener("input", () => {
     timeCutoff = Number(timeSlider.value);
     const cnt = events.filter((e) => (e.time_ms || 0) <= minT + (maxT - minT) * timeCutoff).length;
-    const day = Math.max(1, Math.round(timeCutoff * 30));
-    timeLabel.textContent = `${day}. gün (${cnt} deprem)`;
-    drawGameMap();
+    timeLabel.textContent = `${Math.max(1, Math.round(timeCutoff * 30))}. gün (${cnt} kayıt)`;
+    drawMainMap();
   });
-
-  curtainSlider.addEventListener("input", () => {
-    curtainPct = Number(curtainSlider.value);
-    drawGameMap();
-  });
-
+  curtainSlider.addEventListener("input", () => { curtainPct = Number(curtainSlider.value); drawMainMap(); });
   playBtn.addEventListener("click", () => {
     playing = !playing;
-    playBtn.textContent = playing ? "⏸ Durdur" : "▶ Oynat";
+    playBtn.textContent = playing ? "Durdur" : "Oynat";
     if (playing) {
       if (timeCutoff >= 0.99) timeCutoff = 0.05;
       playTimer = setInterval(() => {
         timeCutoff = Math.min(1, timeCutoff + 0.025);
         timeSlider.value = String(timeCutoff);
         const cnt = events.filter((e) => (e.time_ms || 0) <= minT + (maxT - minT) * timeCutoff).length;
-        timeLabel.textContent = `${Math.max(1, Math.round(timeCutoff * 30))}. gün (${cnt} deprem)`;
-        beep(4.8 + Math.random() * 1.4);
-        drawGameMap();
-        if (timeCutoff >= 1) { playing = false; playBtn.textContent = "▶ Oynat"; clearInterval(playTimer); }
-      }, 140);
+        timeLabel.textContent = `${Math.max(1, Math.round(timeCutoff * 30))}. gün (${cnt} kayıt)`;
+        drawMainMap();
+        if (timeCutoff >= 1) { playing = false; playBtn.textContent = "Oynat"; clearInterval(playTimer); }
+      }, 130);
     } else {
       clearInterval(playTimer);
     }
   });
+  plateBtn.addEventListener("click", () => { showPlates = !showPlates; plateBtn.textContent = `Levha Sınırları: ${showPlates ? "Açık" : "Kapalı"}`; drawMainMap(); });
+  sensorBtn.addEventListener("click", () => { showSensors = !showSensors; sensorBtn.textContent = `Sensör Ağı: ${showSensors ? "Açık" : "Kapalı"}`; drawMainMap(); });
 
-  soundBtn.addEventListener("click", () => {
-    soundOn = !soundOn;
-    soundBtn.textContent = soundOn ? "🔊 Ses Açık" : "🔇 Ses Kapalı";
-  });
-  plateBtn.addEventListener("click", () => {
-    showPlates = !showPlates;
-    plateBtn.textContent = `Levha Sınırları: ${showPlates ? "Açık" : "Kapalı"}`;
-    drawGameMap();
-  });
-  algoBtn.addEventListener("click", () => {
-    showAlgo = !showAlgo;
-    algoBtn.textContent = `Bilgisayar (8): ${showAlgo ? "Açık" : "Kapalı"}`;
-    drawGameMap();
-  });
-
-  const gameCard = createElement("section", { className: "panel stack", style: "gap:12px;" }, [
+  const mapSection = createElement("section", { className: "panel stack", style: "gap:12px;" }, [
     createElement("div", { className: "row-between", style: "flex-wrap:wrap;gap:8px;" }, [
-      createElement("span", { className: "panel-label", textContent: "1 · İNSAN vs. BİLGİSAYAR + ZAMAN YOLCULUĞU + SÜRGÜLÜ PERDE" }),
-      createElement("div", { className: "row", style: "flex-wrap:wrap;gap:6px;" }, [
-        playBtn, soundBtn, plateBtn, algoBtn,
-        createElement("button", { type: "button", className: "btn btn-sm", textContent: "Sensörlerimi Sil", onClick: () => { userPins = []; updateScore(); drawGameMap(); } })
-      ])
+      createElement("span", { className: "panel-label", textContent: "01 · ZAMANSAL ANALİZ, LEVHA SINIRLARI VE AĞ DAYANIKLILIĞI" }),
+      createElement("div", { className: "row", style: "flex-wrap:wrap;gap:6px;" }, [playBtn, plateBtn, sensorBtn])
     ]),
-    createElement("div", { className: "pg-score-banner" }, [scoreEl]),
-    gameCanvas,
+    createElement("div", { className: "pg-score-banner" }, [statusLine]),
+    mapCanvas,
     createElement("div", { className: "pg-sliders" }, [
-      createElement("label", { className: "pg-slider-row" }, [
-        createElement("span", { textContent: "Zaman çubuğu:" }),
-        timeSlider,
-        timeLabel
-      ]),
-      createElement("label", { className: "pg-slider-row" }, [
-        createElement("span", { textContent: "İki dönem perdesi:" }),
-        curtainSlider,
-        createElement("span", { className: "mono", textContent: "İlk 15g | Son 15g" })
-      ]),
+      createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Zaman penceresi:" }), timeSlider, timeLabel]),
+      createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Kronolojik perde:" }), curtainSlider, createElement("span", { className: "mono", textContent: "15g | 15g" })]),
       createElement("div", { className: "row", style: "flex-wrap:wrap;gap:6px;" }, [
-        createElement("span", { className: "muted", style: "font-size:0.82rem;", textContent: "Sensör arızası testi:" }),
+        createElement("span", { className: "muted", style: "font-size:0.82rem;", textContent: "Sensör arıza simülasyonu:" }),
         ...[0, 1, 2].map((d) => createElement("button", {
-          type: "button",
-          className: "btn btn-sm",
-          textContent: d === 0 ? "Hepsi çalışıyor" : `${d} sensör çökerse`,
-          onClick: () => { droppedSensors = d; updateScore(); drawGameMap(); }
+          type: "button", className: "btn btn-sm",
+          textContent: d === 0 ? "Nominal (N)" : `N−${d} Arıza`,
+          onClick: () => { droppedSensors = d; updateResilienceLine(); drawMainMap(); }
         }))
       ])
     ])
   ]);
 
-  // ---- 2) Şehir Seçici ----
+  // ---- 2) Gutenberg-Richter Chart ----
+  const grCanvas = createElement("canvas", { className: "pg-mini-canvas", role: "img", "aria-label": "Gutenberg-Richter frekans büyüklük grafiği" });
+  function drawGR() {
+    if (!gr) return;
+    const r = grCanvas.getBoundingClientRect();
+    const w = Math.max(260, Math.round(r.width || 440));
+    const h = 210;
+    grCanvas.width = w; grCanvas.height = h;
+    const ctx = grCanvas.getContext("2d");
+    ctx.fillStyle = "#0B1613"; ctx.fillRect(0, 0, w, h);
+    const padL = 42, padR = 16, padT = 18, padB = 28;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    const minM = gr.mc, maxM = 7.8;
+    const maxLog = Math.max(2.8, Math.log10(gr.n) + 0.15);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.fillStyle = "rgba(190,215,204,0.75)";
+    ctx.font = "10px ui-monospace, monospace";
+    for (let lg = 0; lg <= 3; lg++) {
+      const y = padT + ph - (lg / maxLog) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.fillText(`10^${lg}`, 4, y + 3);
+    }
+    for (let m = 4.5; m <= 7.5; m += 1) {
+      const x = padL + ((m - minM) / (maxM - minM)) * pw;
+      ctx.fillText(`M${m.toFixed(1)}`, x - 12, h - 8);
+    }
+
+    // Fitted Gutenberg-Richter line
+    ctx.strokeStyle = "#76DBD4";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const y0 = padT + ph - ((gr.aValue - gr.bValue * minM) / maxLog) * ph;
+    const y1 = padT + ph - ((gr.aValue - gr.bValue * maxM) / maxLog) * ph;
+    ctx.moveTo(padL, y0);
+    ctx.lineTo(padL + pw, y1);
+    ctx.stroke();
+
+    // Empirical cumulative points
+    ctx.fillStyle = "#B4F797";
+    for (const pt of gr.bins) {
+      const x = padL + ((pt.m - minM) / (maxM - minM)) * pw;
+      const y = padT + ph - (pt.logN / maxLog) * ph;
+      ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const grCard = createElement("section", { className: "panel stack" }, [
+    createElement("span", { className: "panel-label", textContent: "02 · GUTENBERG-RİCHTER YASASI (log₁₀N = a − bM)" }),
+    createElement("p", {
+      className: "muted", style: "font-size:0.82rem;margin:0;",
+      textContent: gr ? `Aki MLE tahmini: b = ${gr.bValue.toFixed(3).replace(".", ",")} · a = ${gr.aValue.toFixed(2).replace(".", ",")} (n = ${gr.n}, Mc = 4,5).` : "Yeterli veri yok."
+    }),
+    grCanvas
+  ]);
+
+  // ---- 3) Seismic Moment & Radiated Energy Calculator ----
+  const energyOut = createElement("div", { className: "pg-highlight mono" });
+  const magASl = createElement("input", { type: "range", min: "4.5", max: "7.5", step: "0.1", value: "5.0", className: "pg-range" });
+  const magBSl = createElement("input", { type: "range", min: "4.5", max: "8.5", step: "0.1", value: "7.4", className: "pg-range" });
+  function updateEnergy() {
+    const a = Number(magASl.value), b = Number(magBSl.value);
+    const big = Math.max(a, b), small = Math.min(a, b);
+    const eBig = seismicEnergyJ(big), eSmall = seismicEnergyJ(small);
+    const m0Big = seismicMomentNm(big);
+    energyOut.textContent = `M ${big.toFixed(1)} vs M ${small.toFixed(1)} → Enerji oranı: ${formatInteger(Math.round(eBig / eSmall))}× · E_s = ${formatSci(eBig)} J · M₀ = ${formatSci(m0Big)} N·m`;
+  }
+  magASl.addEventListener("input", updateEnergy);
+  magBSl.addEventListener("input", updateEnergy);
+  updateEnergy();
+  const energyCard = createElement("section", { className: "panel stack" }, [
+    createElement("span", { className: "panel-label", textContent: "03 · SİSMİK MOMENT (M₀) VE ENERJİ (E_s)" }),
+    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Referans Mw:" }), magASl]),
+    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Karşılaştırılan Mw:" }), magBSl]),
+    energyOut
+  ]);
+
+  // ---- 4) Wadati-Benioff Depth Cross-Section ----
+  const depthCanvas = createElement("canvas", { className: "pg-mini-canvas", role: "img", "aria-label": "Wadati-Benioff derinlik kesiti" });
+  function drawDepthSection() {
+    const r = depthCanvas.getBoundingClientRect();
+    const w = Math.max(260, Math.round(r.width || 440));
+    const h = 210;
+    depthCanvas.width = w; depthCanvas.height = h;
+    const ctx = depthCanvas.getContext("2d");
+    ctx.fillStyle = "#0B1613"; ctx.fillRect(0, 0, w, h);
+    for (const d of [0, 70, 300, 500, 700]) {
+      const y = 18 + (d / 700) * (h - 34);
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(w - 10, y); ctx.stroke();
+      ctx.fillStyle = "rgba(190,215,204,0.75)";
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.fillText(`${d}km`, 2, y + 3);
+    }
+    for (const ev of events) {
+      const x = 40 + ((ev.lon + 180) / 360) * (w - 50);
+      const y = 18 + (Math.min(700, Math.max(0, ev.depth_km ?? 10)) / 700) * (h - 34);
+      const d = ev.depth_km ?? 10;
+      ctx.fillStyle = d <= 70 ? "rgba(180,247,151,0.82)" : d <= 300 ? "rgba(118,219,212,0.82)" : "rgba(255,183,108,0.88)";
+      ctx.beginPath(); ctx.arc(x, y, 2.3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const depthCard = createElement("section", { className: "panel stack" }, [
+    createElement("span", { className: "panel-label", textContent: "04 · WADATİ-BENİOFF DERİNLİK KESİTİ (0–700 KM)" }),
+    createElement("p", { className: "muted", style: "font-size:0.82rem;margin:0;", textContent: "Yeşil: Sığ (≤70 km) · Turkuaz: Orta (70–300 km) · Kehribar: Derin (>300 km)." }),
+    depthCanvas
+  ]);
+
+  // ---- 5) Omori Aftershock Sequence Chart ----
+  const aftershocks = maxEv
+    ? events
+        .filter((e) => e.id !== maxEv.id && e.time_ms > maxEv.time_ms && haversineKm(e.lat, e.lon, maxEv.lat, maxEv.lon) <= 350)
+        .map((e) => ({ dtH: (e.time_ms - maxEv.time_ms) / 3600000, mag: e.mag ?? 4.5 }))
+    : [];
+  const omoriCanvas = createElement("canvas", { className: "pg-mini-canvas", role: "img", "aria-label": "Omori artçı şok zaman grafiği" });
+  function drawOmori() {
+    const r = omoriCanvas.getBoundingClientRect();
+    const w = Math.max(260, Math.round(r.width || 440));
+    const h = 210;
+    omoriCanvas.width = w; omoriCanvas.height = h;
+    const ctx = omoriCanvas.getContext("2d");
+    ctx.fillStyle = "#0B1613"; ctx.fillRect(0, 0, w, h);
+    if (!aftershocks.length) {
+      ctx.fillStyle = "rgba(200,220,210,0.75)";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText("Ana şok sonrası 350 km içinde ek kayıt yok.", 20, h / 2);
+      return;
+    }
+    const maxH = Math.max(24, ...aftershocks.map((a) => a.dtH));
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.beginPath(); ctx.moveTo(36, h - 24); ctx.lineTo(w - 14, h - 24); ctx.stroke();
+    for (const a of aftershocks) {
+      const x = 36 + (a.dtH / maxH) * (w - 50);
+      const y = 20 + (1 - Math.min(1, (a.mag - 4.4) / 3.2)) * (h - 46);
+      ctx.strokeStyle = "rgba(180,247,151,0.45)";
+      ctx.beginPath(); ctx.moveTo(x, h - 24); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = "#B4F797";
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(190,215,204,0.75)";
+    ctx.font = "10px ui-monospace, monospace";
+    ctx.fillText("0 sa", 34, h - 8);
+    ctx.fillText(`+${Math.round(maxH)} sa`, w - 58, h - 8);
+  }
+  const omoriCard = createElement("section", { className: "panel stack" }, [
+    createElement("span", { className: "panel-label", textContent: "05 · OMORİ ARTÇI ŞOK ZAMAN SERİSİ" }),
+    createElement("p", {
+      className: "muted", style: "font-size:0.82rem;margin:0;",
+      textContent: maxEv ? `Ana şok: ${maxEv.place || maxEv.id} (${formatMagnitude(maxEv.mag)}) · 350 km içi takip: ${aftershocks.length} kayıt.` : "—"
+    }),
+    omoriCanvas
+  ]);
+
+  // ---- 6) Regional Seismicity Matrix + Reference Cities ----
   const cityOut = createElement("div", { className: "pg-highlight" });
   function selectCity(c) {
     activeCity = c;
@@ -410,155 +526,110 @@ export async function mount(container, state) {
       if (d !== null && d < bestD) { bestD = d; bestE = ev; }
     }
     cityOut.textContent = bestE
-      ? `${c.name} şehrine en yakın gerçek deprem: ${formatDistanceKm(bestD, 1)} uzaklıkta (${bestE.place || bestE.id}, ${formatMagnitude(bestE.mag, bestE.mag_type)}).`
+      ? `${c.name}: en yakın kayıt ${formatDistanceKm(bestD, 1)} (${bestE.place || bestE.id}, ${formatMagnitude(bestE.mag, bestE.mag_type)}, derinlik ${Math.round(bestE.depth_km ?? 0)} km).`
       : "Veri bekleniyor…";
-    drawGameMap();
+    drawMainMap();
   }
   const cityCard = createElement("section", { className: "panel stack" }, [
-    createElement("span", { className: "panel-label", textContent: "2 · ŞEHİR SEÇİCİ" }),
+    createElement("span", { className: "panel-label", textContent: "06 · REFERANS ŞEHİR JEODEZİK MESAFESİ" }),
     createElement("div", { className: "row", style: "flex-wrap:wrap;gap:6px;" }, CITIES.map((c) =>
       createElement("button", { type: "button", className: "btn btn-sm", textContent: c.name, onClick: () => selectCity(c) })
     )),
     cityOut
   ]);
 
-  // ---- 3) Enerji Karşılaştırıcı (Gutenberg-Richter) ----
-  const energyOut = createElement("div", { className: "pg-highlight" });
-  const magASl = createElement("input", { type: "range", min: "4.5", max: "7.5", step: "0.1", value: "5.0", className: "pg-range" });
-  const magBSl = createElement("input", { type: "range", min: "4.5", max: "8.5", step: "0.1", value: "7.4", className: "pg-range" });
-  function updateEnergy() {
-    magA = Number(magASl.value); magB = Number(magBSl.value);
-    const ratio = Math.pow(10, 1.5 * Math.abs(magB - magA));
-    const big = magB >= magA ? magB : magA;
-    const small = magB >= magA ? magA : magB;
-    energyOut.textContent = `M ${big.toFixed(1).replace(".", ",")} büyüklüğündeki deprem, M ${small.toFixed(1).replace(".", ",")}’a göre yaklaşık ${formatInteger(Math.round(ratio))} kat daha fazla enerji salar!`;
-  }
-  magASl.addEventListener("input", updateEnergy);
-  magBSl.addEventListener("input", updateEnergy);
-  updateEnergy();
-  const energyCard = createElement("section", { className: "panel stack" }, [
-    createElement("span", { className: "panel-label", textContent: "3 · ENERJİ KARŞILAŞTIRICI (BASİT BÜYÜKLÜK FARKI)" }),
-    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Küçük deprem:" }), magASl]),
-    createElement("label", { className: "pg-slider-row" }, [createElement("span", { textContent: "Büyük deprem:" }), magBSl]),
-    energyOut
+  const regionTable = createElement("table", { className: "data-table" }, [
+    createElement("thead", {}, [createElement("tr", {}, [
+      createElement("th", { textContent: "Bölge" }),
+      createElement("th", { textContent: "Kayıt" }),
+      createElement("th", { textContent: "M_max" }),
+      createElement("th", { textContent: "Ort. Derinlik" }),
+      createElement("th", { textContent: "Enerji Payı" })
+    ])]),
+    createElement("tbody", {}, REGIONS.map((reg) => {
+      const inside = events.filter((e) => e.lat >= reg.latMin && e.lat <= reg.latMax && e.lon >= reg.lonMin && e.lon <= reg.lonMax);
+      const maxM = inside.reduce((m, e) => Math.max(m, e.mag ?? 0), 0);
+      const avgD = inside.length ? inside.reduce((s, e) => s + (e.depth_km ?? 0), 0) / inside.length : 0;
+      const eShare = inside.reduce((s, e) => s + seismicEnergyJ(Number(e.mag ?? 4.5)), 0) / totalEnergy;
+      return createElement("tr", {}, [
+        createElement("td", { textContent: reg.name }),
+        createElement("td", { className: "mono", textContent: formatInteger(inside.length) }),
+        createElement("td", { className: "mono", textContent: inside.length ? `M ${maxM.toFixed(1)}` : "—" }),
+        createElement("td", { className: "mono", textContent: inside.length ? `${Math.round(avgD)} km` : "—" }),
+        createElement("td", { className: "mono", textContent: formatPercent(eShare, 1) })
+      ]);
+    }))
   ]);
-
-  // ---- 4) Derinlik Kesiti (0–700 km) ----
-  const depthCanvas = createElement("canvas", { className: "pg-mini-canvas", role: "img", "aria-label": "Yeraltı derinlik kesiti" });
-  function drawDepthSection() {
-    const r = depthCanvas.getBoundingClientRect();
-    const w = Math.max(260, Math.round(r.width || 440));
-    const h = 190;
-    depthCanvas.width = w; depthCanvas.height = h;
-    const ctx = depthCanvas.getContext("2d");
-    ctx.fillStyle = "#0B1613"; ctx.fillRect(0, 0, w, h);
-    for (const d of [0, 100, 300, 500, 700]) {
-      const y = 18 + (d / 700) * (h - 32);
-      ctx.strokeStyle = "rgba(255,255,255,0.08)";
-      ctx.beginPath(); ctx.moveTo(36, y); ctx.lineTo(w - 10, y); ctx.stroke();
-      ctx.fillStyle = "rgba(190,215,204,0.7)";
-      ctx.font = "10px monospace";
-      ctx.fillText(`${d}km`, 2, y + 3);
-    }
-    for (const ev of events) {
-      const x = 36 + ((ev.lon + 180) / 360) * (w - 46);
-      const y = 18 + (Math.min(700, Math.max(0, ev.depth_km ?? 10)) / 700) * (h - 32);
-      const deep = (ev.depth_km ?? 10) > 150;
-      ctx.fillStyle = deep ? "rgba(118,219,212,0.8)" : "rgba(180,247,151,0.78)";
-      ctx.beginPath(); ctx.arc(x, y, 2.3, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  const depthCard = createElement("section", { className: "panel stack" }, [
-    createElement("span", { className: "panel-label", textContent: "4 · YERALTI DERİNLİK KESİTİ (0–700 KM)" }),
-    createElement("p", { className: "muted", style: "font-size:0.82rem;margin:0;", textContent: "Yeşil noktalar yüzeye yakın sığ depremleri, turkuaz noktalar derin dalma-batma depremlerini gösterir." }),
-    depthCanvas
-  ]);
-
-  // ---- 5) Bölge Karşılaştırma (Ege vs Japonya vs Şili vs Endonezya) ----
-  const regionGrid = createElement("div", { className: "pg-region-grid" }, REGIONS.map((reg) => {
-    const inside = events.filter((e) => e.lat >= reg.latMin && e.lat <= reg.latMax && e.lon >= reg.lonMin && e.lon <= reg.lonMax);
-    const maxM = inside.reduce((m, e) => Math.max(m, e.mag ?? 0), 0);
-    const avgD = inside.length ? inside.reduce((s, e) => s + (e.depth_km ?? 0), 0) / inside.length : 0;
-    return createElement("div", { className: "pg-region-card" }, [
-      createElement("strong", { textContent: reg.name }),
-      createElement("span", { className: "mono", textContent: `${inside.length} deprem` }),
-      createElement("span", { className: "muted", style: "font-size:0.8rem;", textContent: inside.length ? `En büyük: M ${maxM.toFixed(1)} · Ort. derinlik: ${Math.round(avgD)} km` : "Bu ay kayıt yok" })
-    ]);
-  }));
   const regionCard = createElement("section", { className: "panel stack" }, [
-    createElement("span", { className: "panel-label", textContent: "5 · BÖLGE KARŞILAŞTIRMA" }),
-    regionGrid
+    createElement("span", { className: "panel-label", textContent: "07 · BÖLGESEL SİSMİSİTE MATRİSİ" }),
+    regionTable
   ]);
 
-  // ---- 6) Artçı Şok Zaman Eğrisi + Python Kodu ----
-  const mainshock = [...events].sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0))[0];
-  const aftershocks = mainshock
-    ? events.filter((e) => e.id !== mainshock.id && e.time_ms > mainshock.time_ms && haversineKm(e.lat, e.lon, mainshock.lat, mainshock.lon) <= 350)
-    : [];
-  const aftershockCard = createElement("section", { className: "panel stack" }, [
-    createElement("span", { className: "panel-label", textContent: "6 · ARTÇI ŞOK GÖZLEMİ (OMORİ FİKRİ)" }),
-    createElement("p", {
-      className: "muted",
-      style: "font-size:0.88rem;margin:0;",
-      textContent: mainshock
-        ? `Bu ayın en büyük depremi (${mainshock.place}, ${formatMagnitude(mainshock.mag)}) sonrasında 350 km çevresinde ${aftershocks.length} takip depremi kaydedildi.`
-        : "Yeterli veri yok."
-    })
-  ]);
+  // ---- 7) Reproducible Python/NumPy Script ----
+  const pySnippet = [
+    "import json, math, urllib.request",
+    'url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson"',
+    'data = json.loads(urllib.request.urlopen(url).read())["features"]',
+    'mags = [f["properties"]["mag"] for f in data if (f["properties"]["mag"] or 0) >= 4.5]',
+    "mc, dm = 4.5, 0.05",
+    "b_mle = math.log10(math.e) / (sum(mags)/len(mags) - (mc - dm))",
+    'print(f"n={len(mags)}, Aki MLE b-value={b_mle:.3f}")'
+  ].join("\n");
 
-  const pySnippet = `import json, urllib.request\nurl = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson"\ndata = json.loads(urllib.request.urlopen(url).read())\nprint("Toplam gercek deprem:", len(data["features"]))`;
   const devCard = createElement("section", { className: "panel stack" }, [
     createElement("div", { className: "row-between" }, [
-      createElement("span", { className: "panel-label", textContent: "7 · GELİŞTİRİCİ MODU (KOPYALANABİLİR PYTHON KODU)" }),
+      createElement("span", { className: "panel-label", textContent: "08 · YENİDEN ÜRETİLEBİLİR PYTHON KODU" }),
       createElement("button", { type: "button", className: "btn btn-sm", textContent: "Kodu Kopyala", onClick: (e) => {
         navigator.clipboard?.writeText(pySnippet);
-        e.currentTarget.textContent = "Kopyalandı ✓";
+        e.currentTarget.textContent = "Kopyalandı";
         setTimeout(() => { e.target.textContent = "Kodu Kopyala"; }, 1800);
       } })
     ]),
     createElement("pre", { className: "pg-code", textContent: pySnippet })
   ]);
 
-  function downloadScoreCard() {
-    const c = document.createElement("canvas");
-    c.width = 960; c.height = 500;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#090F0E"; ctx.fillRect(0, 0, 960, 500);
-    ctx.strokeStyle = "#B4F797"; ctx.lineWidth = 6; ctx.strokeRect(18, 18, 924, 464);
-    ctx.fillStyle = "#B4F797"; ctx.font = "700 22px system-ui"; ctx.fillText("TELLURIC · İNSAN vs. BİLGİSAYAR", 56, 86);
-    ctx.fillStyle = "#F3F6EE"; ctx.font = "700 42px system-ui"; ctx.fillText(scoreEl.textContent.slice(0, 44), 56, 175);
-    const activeAlgo = algoPins.slice(0, Math.max(0, algoPins.length - droppedSensors));
-    ctx.fillStyle = "#B6C3BC"; ctx.font = "24px system-ui";
-    ctx.fillText(`Sen: ${userPins.length}/8 sensör · Bilgisayar: ${countCovered(activeAlgo)}/${algoTotal} deprem yakaladı`, 56, 240);
-    ctx.fillStyle = "#76DBD4"; ctx.font = "20px monospace";
-    ctx.fillText("https://batuhanerbenn03.github.io/telluric/#/explore", 56, 425);
+  function downloadSummaryJson() {
+    const payload = {
+      project: "TELLURIC Analiz Laboratuvarı",
+      event_count: events.length,
+      gutenberg_richter: gr ? { mc: gr.mc, b_mle: Number(gr.bValue.toFixed(4)), a_value: Number(gr.aValue.toFixed(4)) } : null,
+      depth_classes: { shallow_le_70km: shallowCount, intermediate_70_300km: interCount, deep_gt_300km: deepCount },
+      total_radiated_energy_joule: totalEnergy,
+      max_event: maxEv ? { id: maxEv.id, place: maxEv.place, mag: maxEv.mag, depth_km: maxEv.depth_km } : null,
+      aftershocks_350km_count: aftershocks.length
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
-    a.href = c.toDataURL("image/png");
-    a.download = "telluric-skor-karti.png";
+    a.href = URL.createObjectURL(blob);
+    a.download = "telluric-bilimsel-ozet.json";
     a.click();
+    URL.revokeObjectURL(a.href);
   }
 
-  const twoCol = createElement("div", { className: "pg-two-col" }, [cityCard, energyCard]);
-  const twoCol2 = createElement("div", { className: "pg-two-col" }, [depthCard, regionCard]);
+  container.replaceChildren(
+    header,
+    kpiStrip,
+    mapSection,
+    createElement("div", { className: "pg-two-col" }, [grCard, energyCard]),
+    createElement("div", { className: "pg-two-col" }, [depthCard, omoriCard]),
+    createElement("div", { className: "pg-two-col" }, [cityCard, regionCard]),
+    devCard
+  );
 
-  container.replaceChildren(header, gameCard, twoCol, twoCol2, aftershockCard, devCard);
   selectCity(activeCity);
 
-  // Load real APERTURE 8-sensor solution
   runAperture({ budget: 8, radius_km: 250, target_mode: "group" })
     .then((r) => {
-      const g = r?.data?.greedy;
-      algoPins = g?.selected || [];
-      algoCovered = g?.test_covered ?? 0;
-      algoTotal = g?.test_total ?? testEvents.length;
-      updateScore();
-      drawGameMap();
+      algoPins = r?.data?.greedy?.selected || [];
+      algoTotal = r?.data?.greedy?.test_total ?? testEvents.length;
+      updateResilienceLine();
+      drawMainMap();
     })
-    .catch(() => { updateScore(); drawGameMap(); });
+    .catch(() => { updateResilienceLine(); drawMainMap(); });
 
-  requestAnimationFrame(() => { drawGameMap(); drawDepthSection(); });
+  requestAnimationFrame(() => { drawMainMap(); drawGR(); drawDepthSection(); drawOmori(); });
 
-  const onResize = () => { drawGameMap(); drawDepthSection(); };
+  const onResize = () => { drawMainMap(); drawGR(); drawDepthSection(); drawOmori(); };
   window.addEventListener("resize", onResize);
 
   cleanupFn = () => {
