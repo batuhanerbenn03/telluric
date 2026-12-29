@@ -235,7 +235,7 @@ export async function mount(container, state) {
     const m = getPsMetrics();
     const r = psCanvas.getBoundingClientRect();
     const w = Math.max(300, Math.round(r.width || 900));
-    const h = 236;
+    const h = 256;
     psCanvas.width = w; psCanvas.height = h;
     const ctx = psCanvas.getContext("2d");
     ctx.fillStyle = "#081210"; ctx.fillRect(0, 0, w, h);
@@ -295,8 +295,8 @@ export async function mount(container, state) {
 
     const pX = startX + (m.tP / maxSigT) * spanPx;
     const sX = startX + (m.tS / maxSigT) * spanPx;
-    ctx.fillStyle = "#76DBD4"; ctx.fillText(`P (${m.tP.toFixed(0)}s)`, pX - 18, sigY + 24);
-    ctx.fillStyle = "#FFB76C"; ctx.fillText(`S (${m.tS.toFixed(0)}s)`, sX - 18, sigY + 24);
+    ctx.fillStyle = "#76DBD4"; ctx.fillText(`P (${m.tP.toFixed(0)}s)`, pX - 18, sigY + 42);
+    ctx.fillStyle = "#FFB76C"; ctx.fillText(`S (${m.tS.toFixed(0)}s)`, sX - 18, sigY + 42);
   }
 
   function stepPs() {

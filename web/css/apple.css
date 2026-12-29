@@ -55,6 +55,50 @@ body {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.26);
 }
 
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  background: rgba(14, 24, 21, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.metric-label {
+  font-size: 0.70rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(180, 247, 151, 0.85);
+}
+
+.metric-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #F3F6EE;
+  line-height: 1.25;
+}
+
+.metric-desc {
+  font-size: 0.80rem;
+  color: rgba(196, 214, 205, 0.78);
+  line-height: 1.35;
+}
+
+.map-toolbar .btn,
+.map-toolbar button,
+.segmented button,
+.mode-switch-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .nav-list {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+  }
+}
+
 .btn,
 .mode-switch-btn,
 .sis-pill,

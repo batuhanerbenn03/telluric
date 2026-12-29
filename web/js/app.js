@@ -163,6 +163,7 @@ async function mountRoute({ route, query }) {
     activeView = VIEWS[route] || observatoryView;
     if (shell) {
       shell.main.replaceChildren();
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       await activeView.mount(shell.main, getState());
       shell.main.focus({ preventScroll: true });
     }
