@@ -451,6 +451,13 @@ def main() -> None:
     print("3) Patching docs/js/ for GitHub Pages relative paths")
     patch_docs_frontend()
 
+    print("3b) Deploying brand-new simple UI (web/simple/*) as docs/ entry point")
+    simple_dir = ROOT / "web" / "simple"
+    for fname in ("index.html", "simple.css", "simple.js"):
+        src = simple_dir / fname
+        if src.is_file():
+            shutil.copy2(src, DOCS_DIR / fname)
+
     print("4) Generating branded QR codes")
     generate_qr_card(
         LIVE_URL,
