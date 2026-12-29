@@ -1,14 +1,16 @@
 /**
- * TELLURIC — Honest, Live-USGS, Single-Font Scientific Explorer
- * - Fetches live USGS M4.5+ monthly feed directly (with verified static snapshot fallback)
- * - Age-coded earthquake colors: newest = crimson (#ff4d4d) -> orange -> pale white (oldest)
- * - World cities drawn as distinct square pins (never confused with earthquakes)
- * - STRATA (real grouping), ORBIT (density + held-out test diamonds + plain explanation),
- *   APERTURE (interactive 4/8/12/16 sensor budget computed live on current catalog),
- *   Wave Travel Time (real P/S crustal speeds, honest sub-audible frequency note).
+ * TELLURIC — Interactive 3D Globe + Honest Live-USGS Scientific Explorer
+ * - Live USGS M4.5+ monthly feed (with verified snapshot fallback)
+ * - Smooth animated 3D Earth Globe (fly-to zoom on ANY city or cluster group!)
+ * - Clear crimson (newest) -> orange -> pale white (oldest) earthquake age scale
+ * - STRATA explains exact grouping rules (120 km, 48h, >=4 quakes) & lists clickable groups
+ * - ORBIT renders live 3D glowing density layer with unmistakable green/amber switch + comparison bar
+ * - APERTURE honestly explains WHY limited-budget optimization exists (not replacing gov agencies!)
+ * - Wave Travel Time explains first signal vs actual shaking in plain everyday Turkish
  */
 
 const USGS_LIVE_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson";
+const DEG = Math.PI / 180;
 
 const WORLD_CITIES = [
   { id: "istanbul", name: "İstanbul", lat: 41.0082, lon: 28.9784, tz: "Europe/Istanbul" },
@@ -34,22 +36,32 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** Smooth crimson (newest, u=1) -> warm orange -> pale white (oldest, u=0) */
+function lerp(a, b, t) { return a + (b - a) * t; }
+function lerpAngle(a, b, t) {
+  const diff = ((b - a + 540) % 360) - 180;
+  return a + diff * t;
+}
+
+function ortho(lonDeg, latDeg, cLon, cLat, cx, cy, R) {
+  const lam = lonDeg * DEG, phi = latDeg * DEG, lam0 = cLon * DEG, phi0 = cLat * DEG;
+  const dLam = lam - lam0;
+  const cosC = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(dLam);
+  return {
+    x: cx + R * Math.cos(phi) * Math.sin(dLam),
+    y: cy - R * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(dLam)),
+    visible: cosC >= 0,
+    depth: cosC
+  };
+}
+
 function ageColor(u) {
   const t = Math.max(0, Math.min(1, u));
   if (t > 0.5) {
-    // orange #ff8a4c -> crimson #ff3b3b
     const k = (t - 0.5) * 2;
-    const g = Math.round(138 + (59 - 138) * k);
-    const b = Math.round(76 + (59 - 76) * k);
-    return `rgb(255,${g},${b})`;
+    return `rgb(255,${Math.round(138 - 79 * k)},${Math.round(76 - 17 * k)})`;
   }
-  // pale white #f2f5f3 -> orange #ff8a4c
   const k = t * 2;
-  const r = Math.round(242 + (255 - 242) * k);
-  const g = Math.round(245 + (138 - 245) * k);
-  const b = Math.round(243 + (76 - 243) * k);
-  return `rgb(${r},${g},${b})`;
+  return `rgb(${Math.round(242 + 13 * k)},${Math.round(245 - 107 * k)},${Math.round(243 - 167 * k)})`;
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -68,33 +80,6 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function proj(lon, lat, w, h) {
-  return { x: ((lon + 180) / 360) * w, y: ((90 - lat) / 180) * h };
-}
-
-function drawWorld(ctx, worldMap, w, h) {
-  ctx.fillStyle = "#0b1210";
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#1c2b26";
-  ctx.strokeStyle = "#2f443d";
-  ctx.lineWidth = 1;
-  for (const feat of worldMap?.features || []) {
-    const g = feat?.geometry;
-    if (!g) continue;
-    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-    for (const poly of polys) {
-      const ring = poly[0];
-      if (!ring || ring.length < 3) continue;
-      ctx.beginPath();
-      for (let i = 0; i < ring.length; i++) {
-        const p = proj(ring[i][0], ring[i][1], w, h);
-        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  }
-}
-
 function fmtNum(n) { return new Intl.NumberFormat("tr-TR").format(Math.round(n)); }
 function fmtMag(m) { return Number(m ?? 0).toFixed(1).replace(".", ","); }
 function localTime(tz) {
@@ -107,62 +92,24 @@ function fmtDateShort(ms) {
   catch { return ""; }
 }
 
-/** Real live greedy maximum-coverage solver on current catalog events */
-function solveCoverage(events, budget, radiusKm = 300) {
-  if (!events.length) return { greedy: [], greedyHit: 0, baseline: [], baselineHit: 0, testTotal: 0 };
-  const sorted = [...events].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
-  const split = Math.floor(sorted.length * 0.85);
-  const train = sorted.slice(0, split);
-  const test = sorted.slice(split);
-
-  // Greedy max coverage on train set (distinct non-overlapping candidate centers)
-  const uncovered = new Set(train.map((_, i) => i));
-  const greedy = [];
-  const used = new Set();
-  for (let k = 0; k < budget; k++) {
-    let bestIdx = -1, bestGain = -1;
-    for (let i = 0; i < train.length; i++) {
-      if (used.has(i)) continue;
-      let gain = 0;
-      const cand = train[i];
-      for (const ui of uncovered) {
-        const t = train[ui];
-        if (haversineKm(cand.lat, cand.lon, t.lat, t.lon) <= radiusKm) gain++;
-      }
-      if (gain > bestGain) { bestGain = gain; bestIdx = i; }
-    }
-    if (bestIdx === -1) break;
-    used.add(bestIdx);
-    const chosen = train[bestIdx];
-    greedy.push(chosen);
-    for (const ui of Array.from(uncovered)) {
-      const t = train[ui];
-      if (haversineKm(chosen.lat, chosen.lon, t.lat, t.lon) <= radiusKm) uncovered.delete(ui);
+function compileWorldRings(worldMap) {
+  const out = [];
+  for (const feat of worldMap?.features || []) {
+    const g = feat?.geometry;
+    if (!g) continue;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    for (const poly of polys) {
+      const ring = poly[0];
+      if (!ring || ring.length < 3) continue;
+      const stride = ring.length > 36 ? 2 : 1;
+      const pts = [];
+      for (let i = 0; i < ring.length; i += stride) pts.push([ring[i][0], ring[i][1]]);
+      if (pts.length >= 3) out.push(pts);
     }
   }
-
-  // Naive density baseline: simply picks the K highest-neighbor-count points (clusters on 1 spot!)
-  const scored = train.map((ev, i) => {
-    let cnt = 0;
-    for (let j = 0; j < train.length; j++) {
-      if (haversineKm(ev.lat, ev.lon, train[j].lat, train[j].lon) <= radiusKm) cnt++;
-    }
-    return { ev, cnt };
-  }).sort((a, b) => b.cnt - a.cnt);
-  const baseline = scored.slice(0, budget).map((x) => x.ev);
-
-  const countHits = (pins) => test.filter((te) => pins.some((p) => haversineKm(te.lat, te.lon, p.lat, p.lon) <= radiusKm)).length;
-  return {
-    greedy,
-    greedyHit: countHits(greedy),
-    baseline,
-    baselineHit: countHits(baseline),
-    testTotal: test.length,
-    trainTotal: train.length
-  };
+  return out;
 }
 
-/** Real live clustering on current catalog events */
 function computeClusters(events, epsKm = 120, epsHours = 48, minSamples = 4) {
   const sorted = [...events].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
   const epsMs = epsHours * 3600 * 1000;
@@ -179,6 +126,7 @@ function computeClusters(events, epsKm = 120, epsHours = 48, minSamples = 4) {
   }
   const labels = new Int32Array(n).fill(-1);
   let cid = 0;
+  const groups = [];
   for (let i = 0; i < n; i++) {
     if (labels[i] !== -1 || adj[i].length < minSamples) continue;
     cid++;
@@ -186,33 +134,211 @@ function computeClusters(events, epsKm = 120, epsHours = 48, minSamples = 4) {
     for (let k = 0; k < q.length; k++) {
       const cur = q[k];
       if (adj[cur].length < minSamples) continue;
-      for (const nb of adj[cur]) {
-        if (labels[nb] === -1) { labels[nb] = cid; q.push(nb); }
-      }
+      for (const nb of adj[cur]) if (labels[nb] === -1) { labels[nb] = cid; q.push(nb); }
     }
+    const members = q.map((idx) => sorted[idx]);
+    const top = members.reduce((b, e) => ((e.mag ?? 0) > (b.mag ?? 0) ? e : b), members[0]);
+    const avgLat = members.reduce((s, e) => s + e.lat, 0) / members.length;
+    const avgLon = members.reduce((s, e) => s + e.lon, 0) / members.length;
+    groups.push({ id: cid, count: members.length, maxMag: top.mag, place: top.place, lat: avgLat, lon: avgLon });
   }
   const byId = new Map();
   for (let i = 0; i < n; i++) if (labels[i] !== -1) byId.set(sorted[i].id, labels[i]);
-  return { byId, count: cid };
+  return { byId, groups: groups.sort((a, b) => b.count - a.count), count: cid };
+}
+
+function solveCoverage(events, budget, radiusKm = 300) {
+  if (!events.length) return { greedy: [], greedyHit: 0, baseline: [], baselineHit: 0, testTotal: 0 };
+  const sorted = [...events].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
+  const split = Math.floor(sorted.length * 0.85);
+  const train = sorted.slice(0, split);
+  const test = sorted.slice(split);
+
+  const uncovered = new Set(train.map((_, i) => i));
+  const greedy = [];
+  const used = new Set();
+  for (let k = 0; k < budget; k++) {
+    let bestIdx = -1, bestGain = -1;
+    for (let i = 0; i < train.length; i++) {
+      if (used.has(i)) continue;
+      let gain = 0;
+      const cand = train[i];
+      for (const ui of uncovered) {
+        if (haversineKm(cand.lat, cand.lon, train[ui].lat, train[ui].lon) <= radiusKm) gain++;
+      }
+      if (gain > bestGain) { bestGain = gain; bestIdx = i; }
+    }
+    if (bestIdx === -1) break;
+    used.add(bestIdx);
+    const chosen = train[bestIdx];
+    greedy.push(chosen);
+    for (const ui of Array.from(uncovered)) {
+      if (haversineKm(chosen.lat, chosen.lon, train[ui].lat, train[ui].lon) <= radiusKm) uncovered.delete(ui);
+    }
+  }
+
+  const scored = train.map((ev) => {
+    let cnt = 0;
+    for (let j = 0; j < train.length; j++) if (haversineKm(ev.lat, ev.lon, train[j].lat, train[j].lon) <= radiusKm) cnt++;
+    return { ev, cnt };
+  }).sort((a, b) => b.cnt - a.cnt);
+  const baseline = scored.slice(0, budget).map((x) => x.ev);
+
+  const hits = (pins) => test.filter((te) => pins.some((p) => haversineKm(te.lat, te.lon, p.lat, p.lon) <= radiusKm)).length;
+  return { greedy, greedyHit: hits(greedy), baseline, baselineHit: hits(baseline), testTotal: test.length };
+}
+
+/** Shared silky 3D Rotating Earth Globe controller (fly-to city/group, drag, click events) */
+let activeGlobeStop = null;
+function stopActiveGlobe() {
+  if (activeGlobeStop) { activeGlobeStop(); activeGlobeStop = null; }
+}
+
+function mountGlobe(canvas, opts) {
+  stopActiveGlobe();
+  let cLon = opts.initialLon ?? 28;
+  let cLat = opts.initialLat ?? 24;
+  let tLon = cLon;
+  let tLat = cLat;
+  let zoom = opts.initialZoom ?? 1.0;
+  let tZoom = zoom;
+  let autoSpin = opts.autoSpin !== false;
+  let dragging = false;
+  let moved = false;
+  let lastX = 0, lastY = 0;
+  let rafId = null;
+  let destroyed = false;
+  let hitEvents = [];
+  let hitCities = [];
+
+  function onDown(e) {
+    dragging = true; moved = false;
+    lastX = e.clientX; lastY = e.clientY;
+  }
+  function onMove(e) {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    lastX = e.clientX; lastY = e.clientY;
+    autoSpin = false;
+    tLon -= dx * 0.4;
+    tLat = Math.max(-72, Math.min(72, tLat + dy * 0.4));
+  }
+  function onUp(e) {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved && opts.onClick) {
+      const r = canvas.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * canvas.width;
+      const y = ((e.clientY - r.top) / r.height) * canvas.height;
+      opts.onClick(x, y, hitEvents, hitCities);
+    }
+  }
+
+  canvas.addEventListener("pointerdown", onDown);
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+
+  function frame() {
+    if (destroyed) return;
+    if (autoSpin && !dragging) tLon += 0.12;
+    cLon = lerpAngle(cLon, tLon, dragging ? 0.45 : 0.08);
+    cLat = lerp(cLat, tLat, dragging ? 0.45 : 0.08);
+    zoom = lerp(zoom, tZoom, 0.08);
+
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = "#0b1210";
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w / 2, cy = h / 2;
+    const R = Math.min(w, h) * 0.43 * zoom;
+
+    // Atmosphere ring
+    ctx.strokeStyle = "rgba(124,224,155,0.12)";
+    ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(cx, cy, R + 5, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = "#0f1e1a"; ctx.fill();
+    ctx.strokeStyle = "rgba(124,224,155,0.45)"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.clip();
+
+    // Subtle graticule
+    ctx.strokeStyle = "rgba(150,185,170,0.09)"; ctx.lineWidth = 1;
+    for (let lon = -180; lon < 180; lon += 30) {
+      ctx.beginPath(); let st = false;
+      for (let lat = -84; lat <= 84; lat += 12) {
+        const p = ortho(lon, lat, cLon, cLat, cx, cy, R);
+        if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y); } else st = false;
+      }
+      ctx.stroke();
+    }
+    for (let lat = -60; lat <= 60; lat += 30) {
+      ctx.beginPath(); let st = false;
+      for (let lon = -180; lon <= 180; lon += 12) {
+        const p = ortho(lon, lat, cLon, cLat, cx, cy, R);
+        if (p.visible) { if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y); } else st = false;
+      }
+      ctx.stroke();
+    }
+
+    // Countries
+    ctx.fillStyle = "#1d332c";
+    ctx.strokeStyle = "rgba(124,224,155,0.28)";
+    ctx.lineWidth = 0.85;
+    for (const ring of data.worldRings) {
+      ctx.beginPath(); let st = false, any = false;
+      for (let i = 0; i < ring.length; i++) {
+        const p = ortho(ring[i][0], ring[i][1], cLon, cLat, cx, cy, R);
+        if (p.visible) { any = true; if (!st) { ctx.moveTo(p.x, p.y); st = true; } else ctx.lineTo(p.x, p.y); } else st = false;
+      }
+      if (any) { ctx.fill(); ctx.stroke(); }
+    }
+
+    const res = opts.drawOverlay(ctx, { cLon, cLat, cx, cy, R });
+    hitEvents = res?.hitEvents || [];
+    hitCities = res?.hitCities || [];
+
+    ctx.restore();
+    rafId = requestAnimationFrame(frame);
+  }
+  rafId = requestAnimationFrame(frame);
+
+  const api = {
+    flyTo(lon, lat, z = 1.75) { autoSpin = false; tLon = lon; tLat = Math.max(-68, Math.min(68, lat)); tZoom = z; },
+    resetWorld() { autoSpin = true; tLat = 22; tZoom = 1.0; },
+    toggleSpin() { autoSpin = !autoSpin; return autoSpin; },
+    destroy() {
+      destroyed = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      canvas.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    }
+  };
+  activeGlobeStop = () => api.destroy();
+  return api;
 }
 
 const data = {
   events: [],
   feedSource: "Yükleniyor…",
   feedUpdatedMs: null,
-  worldMap: null,
+  worldRings: [],
   orbitOrigin: null,
   orbitFiltered: null
 };
 
 const state = {
   tab: "harita",
-  mapMode: "age",       // "age" | "groups"
+  mapMode: "age",
   activeCityId: "istanbul",
   selectedEvent: null,
-  orbitMode: "origin",  // "origin" | "filtered"
-  sensorMode: "smart",  // "smart" | "simple"
-  sensorBudget: 8,      // 4 | 8 | 12 | 16
+  orbitMode: "origin",
+  sensorMode: "smart",
+  sensorBudget: 8,
   waveEventId: null,
   waveCityId: "istanbul",
   waveTimer: null,
@@ -225,6 +351,7 @@ function stopWave() {
 
 function setTab(tab) {
   stopWave();
+  stopActiveGlobe();
   state.tab = tab;
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
   history.replaceState(null, "", `#${tab}`);
@@ -232,7 +359,7 @@ function setTab(tab) {
   render();
 }
 
-/* ---------- 1) HARİTA · STRATA ---------- */
+/* ---------- 1) HARİTA · STRATA (3D FLY-TO GLOBE) ---------- */
 function renderMapTab(root) {
   const events = data.events;
   const recent = [...events].sort((a, b) => (b.time_ms || 0) - (a.time_ms || 0)).slice(0, 6);
@@ -241,247 +368,238 @@ function renderMapTab(root) {
   const spanT = Math.max(1, maxT - minT);
 
   const activeCity = WORLD_CITIES.find((c) => c.id === state.activeCityId) || WORLD_CITIES[0];
-  let nearest = null, nearestKm = Infinity;
-  let within500 = 0, maxLocalMag = 0;
+  let nearest = null, nearestKm = Infinity, within500 = 0, maxLocalMag = 0;
   for (const ev of events) {
     const d = haversineKm(ev.lat, ev.lon, activeCity.lat, activeCity.lon);
     if (d < nearestKm) { nearestKm = d; nearest = ev; }
     if (d <= 500) { within500++; if ((ev.mag ?? 0) > maxLocalMag) maxLocalMag = ev.mag; }
   }
-
   const clustering = computeClusters(events, 120, 48, 4);
 
-  const canvas = el("canvas", { class: "map", width: 920, height: 460 });
+  const canvas = el("canvas", { class: "map", width: 920, height: 500 });
   const detail = el("div", { class: "result" });
-
   function updateDetail(ev) {
     if (!ev) {
-      detail.textContent = `${activeCity.name} (${localTime(activeCity.tz)}) — Son 30 günde 500 km çevresinde ${within500} deprem kaydı var${maxLocalMag ? ` (en büyüğü ${fmtMag(maxLocalMag)})` : ""}. En yakını ${nearest ? `${fmtNum(nearestKm)} km` : "—"}.`;
+      detail.textContent = `${activeCity.name} (${localTime(activeCity.tz)}) — Son 30 günde 500 km çevresinde ${within500} deprem oldu${maxLocalMag ? ` (en büyüğü ${fmtMag(maxLocalMag)})` : ""}. En yakını ${nearest ? `${fmtNum(nearestKm)} km` : "—"}.`;
       return;
     }
     const km = haversineKm(ev.lat, ev.lon, activeCity.lat, activeCity.lon);
     detail.textContent = `${ev.place || "Deprem"} — Büyüklük ${fmtMag(ev.mag)} · Derinlik ${Math.round(ev.depth_km ?? 0)} km · Tarih: ${fmtDateShort(ev.time_ms)} · ${activeCity.name} şehrine ${fmtNum(km)} km`;
   }
 
-  let hitEvents = [], hitCities = [];
-
-  function draw() {
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width, h = canvas.height;
-    drawWorld(ctx, data.worldMap, w, h);
-    hitEvents = []; hitCities = [];
-
-    // Draw oldest first so newest crimson quakes sit cleanly on top
-    const ordered = [...events].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
-    for (const ev of ordered) {
-      const p = proj(ev.lon, ev.lat, w, h);
-      const r = Math.max(3, (Number(ev.mag ?? 4.5) - 3.6) * 2.4);
-      const u = ((ev.time_ms || minT) - minT) / spanT;
-      let color = ageColor(u);
-      if (state.mapMode === "groups") {
-        const cid = clustering.byId.get(ev.id);
-        color = cid ? GROUP_COLORS[(cid - 1) % GROUP_COLORS.length] : "rgba(130, 150, 142, 0.22)";
-      }
-      ctx.fillStyle = color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
-
-      if (state.selectedEvent && state.selectedEvent.id === ev.id) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2); ctx.stroke();
-      }
-      hitEvents.push({ x: p.x, y: p.y, r, ev });
-    }
-
-    // Distinct SQUARE pins for world cities (never confused with circular earthquakes)
-    for (const c of WORLD_CITIES) {
-      const p = proj(c.lon, c.lat, w, h);
-      const isAct = c.id === activeCity.id;
-      const sz = isAct ? 9 : 5;
-      ctx.fillStyle = isAct ? "#7ce09b" : "rgba(255,255,255,0.82)";
-      ctx.strokeStyle = "#08180e";
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
-      ctx.strokeRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
-      if (isAct) {
-        ctx.font = "700 12px system-ui, sans-serif";
-        ctx.fillStyle = "#7ce09b";
-        ctx.fillText(`${c.name} (${localTime(c.tz)})`, p.x + 9, p.y + 4);
-      }
-      hitCities.push({ x: p.x, y: p.y, city: c });
-    }
-  }
-
-  canvas.addEventListener("click", (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
-    for (const hc of hitCities) {
-      if (Math.hypot(x - hc.x, y - hc.y) < 12) {
-        state.activeCityId = hc.city.id; state.selectedEvent = null; renderMapTab(root); return;
-      }
-    }
-    let best = null, bestD = 16;
-    for (const pt of hitEvents) {
-      const d = Math.hypot(x - pt.x, y - pt.y);
-      if (d < bestD + pt.r) { bestD = d; best = pt.ev; }
-    }
-    state.selectedEvent = best; updateDetail(best); draw();
-  });
-
+  let globe = null;
   const ageBtn = el("button", { type: "button", class: `btn${state.mapMode === "age" ? " is-active" : ""}`, text: "Yeniden Eskiye Renk",
     onClick: () => { state.mapMode = "age"; renderMapTab(root); } });
-  const grpBtn = el("button", { type: "button", class: `btn${state.mapMode === "groups" ? " is-active" : ""}`, text: `STRATA · Gruplar (${clustering.count})`,
+  const grpBtn = el("button", { type: "button", class: `btn${state.mapMode === "groups" ? " is-active" : ""}`, text: `Peş Peşe Gruplar (${clustering.count})`,
     onClick: () => { state.mapMode = "groups"; renderMapTab(root); } });
+  const worldBtn = el("button", { type: "button", class: "btn", text: "Dünyaya Dön",
+    onClick: () => globe?.resetWorld() });
 
   const cityChips = el("div", { class: "city-chips" }, WORLD_CITIES.map((c) =>
-    el("button", { type: "button", class: `chip${c.id === activeCity.id ? " is-active" : ""}`, text: `${c.name} · ${localTime(c.tz)}`,
-      onClick: () => { state.activeCityId = c.id; state.selectedEvent = null; renderMapTab(root); } })
+    el("button", {
+      type: "button",
+      class: `chip${c.id === activeCity.id ? " is-active" : ""}`,
+      text: `${c.name} · ${localTime(c.tz)}`,
+      onClick: () => {
+        state.activeCityId = c.id;
+        state.selectedEvent = null;
+        renderMapTab(root);
+      }
+    })
   ));
+
+  const groupCards = clustering.groups.slice(0, 6).map((g) =>
+    el("button", {
+      type: "button",
+      className: "recent-item",
+      onClick: () => { state.mapMode = "groups"; globe?.flyTo(g.lon, g.lat, 1.85); }
+    }, [
+      el("span", { text: `Grup ${g.id}: ${g.place || "Bölge"} (${g.count} deprem)` }),
+      el("span", { text: `En büyük ${fmtMag(g.maxMag)}` })
+    ])
+  );
 
   const recentList = el("div", { class: "recent-list" }, recent.map((ev, i) =>
     el("button", { type: "button", class: `recent-item${i === 0 ? " is-latest" : ""}`,
-      onClick: () => { state.selectedEvent = ev; updateDetail(ev); draw(); } }, [
+      onClick: () => { state.selectedEvent = ev; updateDetail(ev); globe?.flyTo(ev.lon, ev.lat, 1.9); } }, [
       el("span", { text: `${i === 0 ? "En yeni: " : ""}${ev.place || ev.id}` }),
       el("span", { text: `${fmtMag(ev.mag)} · ${fmtDateShort(ev.time_ms)}` })
     ])
   ));
 
-  const legendBar = state.mapMode === "age"
-    ? el("div", { class: "legend" }, [
-        el("span", {}, [el("span", { class: "dot", style: "background:#ff3b3b;" }), "En yeni deprem"]),
-        el("span", {}, [el("span", { class: "dot", style: "background:#ff8a4c;" }), "Orta tarihli"]),
-        el("span", {}, [el("span", { class: "dot", style: "background:#f2f5f3;" }), "Eski deprem (30 gün)"]),
-        el("span", {}, [el("span", { style: "display:inline-block;width:9px;height:9px;background:#7ce09b;margin-right:6px;vertical-align:middle;" }), "Seçili şehir (kare)"])
-      ])
-    : el("div", { class: "legend" }, [
-        el("span", {}, [el("span", { class: "dot", style: "background:#7ce09b;" }), "Aynı gruptaki yakın depremler"]),
-        el("span", {}, [el("span", { class: "dot", style: "background:rgba(130,150,142,0.4);" }), "Tekil kalan depremler"])
-      ]);
-
   root.replaceChildren(
     el("section", { class: "intro" }, [
-      el("h1", { text: "STRATA: Canlı depremler ve yakın gruplar." }),
-      el("p", { text: `${data.feedSource} (${data.feedUpdatedMs ? fmtDateShort(data.feedUpdatedMs) : "—"}). Kırmızı noktalar en yeni depremleri gösterir; eskidikçe renk beyaza döner.` })
+      el("h1", { text: "STRATA: Dönen 3B Dünya ve peş peşe depremler." }),
+      el("p", { text: `${data.feedSource} (${data.feedUpdatedMs ? fmtDateShort(data.feedUpdatedMs) : "—"}). Bir şehre tıkla: dünya o şehre yumuşakça yakınlaşsın.` })
     ]),
     el("section", { class: "grid-3" }, [
       el("div", { class: "stat" }, [el("span", { class: "stat-value", text: fmtNum(events.length) }), el("span", { class: "stat-label", text: "Son 30 gün (M4.5+)" })]),
-      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${within500} deprem` }), el("span", { class: "stat-label", text: `${activeCity.name} 500 km çevresinde` })]),
+      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${within500} deprem` }), el("span", { class: "stat-label", text: `${activeCity.name} 500 km çevresi` })]),
       el("div", { class: "stat" }, [el("span", { class: "stat-value", text: nearest ? `${fmtNum(nearestKm)} km` : "—" }), el("span", { class: "stat-label", text: `${activeCity.name} en yakın kayıt` })])
     ]),
     el("section", { class: "card" }, [
-      el("div", { class: "row-between" }, [el("div", { class: "row" }, [ageBtn, grpBtn]), el("span", { class: "stat-label", text: `${clustering.count} yakın grup` })]),
+      el("div", { class: "row-between" }, [el("div", { class: "row" }, [ageBtn, grpBtn]), worldBtn]),
       cityChips,
       canvas,
-      legendBar,
+      el("div", { class: "legend" }, state.mapMode === "age"
+        ? [
+            el("span", {}, [el("span", { class: "dot", style: "background:#ff3b3b;" }), "En yeni"]),
+            el("span", {}, [el("span", { class: "dot", style: "background:#ff8a4c;" }), "Orta"]),
+            el("span", {}, [el("span", { class: "dot", style: "background:#f2f5f3;" }), "Eski"]),
+            el("span", {}, [el("span", { style: "display:inline-block;width:9px;height:9px;background:#7ce09b;margin-right:6px;vertical-align:middle;" }), "Şehir (kare)"])
+          ]
+        : [el("span", {}, "Aynı gruptaki depremler = 120 km ve 48 saat içinde peş peşe olmuş en az 4 deprem.")]),
       detail
     ]),
     el("section", { class: "card" }, [
-      el("strong", { text: "En Son Kaydedilen Depremler" }),
+      el("strong", { text: "En Son Depremler (tıkla → küre oraya gitsin)" }),
       recentList
-    ])
+    ]),
+    groupCards.length
+      ? el("section", { class: "card" }, [
+          el("strong", { text: "Peş Peşe Oluşan Gruplar (tıkla → yakından gör)" }),
+          el("div", { class: "recent-list" }, groupCards)
+        ])
+      : null
   );
 
   updateDetail(state.selectedEvent);
-  draw();
+
+  const ordered = [...events].sort((a, b) => (a.time_ms || 0) - (b.time_ms || 0));
+  globe = mountGlobe(canvas, {
+    initialLon: activeCity.lon,
+    initialLat: activeCity.lat,
+    initialZoom: 1.0,
+    autoSpin: true,
+    onClick(x, y, hitEvents, hitCities) {
+      for (const hc of hitCities) {
+        if (Math.hypot(x - hc.x, y - hc.y) < 14) {
+          state.activeCityId = hc.city.id; state.selectedEvent = null;
+          renderMapTab(root);
+          return;
+        }
+      }
+      let best = null, bestD = 16;
+      for (const pt of hitEvents) {
+        const d = Math.hypot(x - pt.x, y - pt.y);
+        if (d < bestD + pt.r) { bestD = d; best = pt.ev; }
+      }
+      if (best) { state.selectedEvent = best; updateDetail(best); }
+    },
+    drawOverlay(ctx, { cLon, cLat, cx, cy, R }) {
+      const hitEvents = [], hitCities = [];
+      for (const ev of ordered) {
+        const p = ortho(ev.lon, ev.lat, cLon, cLat, cx, cy, R);
+        if (!p.visible) continue;
+        const u = ((ev.time_ms || minT) - minT) / spanT;
+        const isSel = state.selectedEvent && state.selectedEvent.id === ev.id;
+        const r = isSel ? 7 : u > 0.85 ? 5 : 2.8;
+        let color = ageColor(u);
+        if (state.mapMode === "groups") {
+          const cid = clustering.byId.get(ev.id);
+          color = cid ? GROUP_COLORS[(cid - 1) % GROUP_COLORS.length] : "rgba(130,150,142,0.18)";
+        }
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+        if (isSel) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); }
+        hitEvents.push({ x: p.x, y: p.y, r, ev });
+      }
+      for (const c of WORLD_CITIES) {
+        const p = ortho(c.lon, c.lat, cLon, cLat, cx, cy, R);
+        if (!p.visible) continue;
+        const isAct = c.id === activeCity.id;
+        const sz = isAct ? 9 : 5;
+        ctx.fillStyle = isAct ? "#7ce09b" : "rgba(255,255,255,0.85)";
+        ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+        if (isAct) {
+          ctx.font = "700 12px system-ui, sans-serif";
+          ctx.fillStyle = "#7ce09b";
+          ctx.fillText(c.name, p.x + 8, p.y + 4);
+        }
+        hitCities.push({ x: p.x, y: p.y, city: c });
+      }
+      return { hitEvents, hitCities };
+    }
+  });
+  globe.flyTo(activeCity.lon, activeCity.lat, 1.35);
 }
 
-/* ---------- 2) YOĞUNLUK · ORBIT ---------- */
+/* ---------- 2) YOĞUNLUK · ORBIT (3D GLOBE + UNMISTAKABLE SWITCH) ---------- */
 function renderOrbitTab(root) {
   const rec = state.orbitMode === "filtered" ? data.orbitFiltered : data.orbitOrigin;
   const origMult = data.orbitOrigin ? Math.exp(data.orbitOrigin.test_ig).toFixed(1).replace(".", ",") : "—";
   const filtMult = data.orbitFiltered ? Math.exp(data.orbitFiltered.test_ig).toFixed(1).replace(".", ",") : "—";
-  const curMult = rec ? Math.exp(rec.test_ig).toFixed(1).replace(".", ",") : "—";
+  const canvas = el("canvas", { class: "map", width: 920, height: 500 });
 
-  const canvas = el("canvas", { class: "map", width: 920, height: 460 });
-  function draw() {
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width, h = canvas.height;
-    drawWorld(ctx, data.worldMap, w, h);
-
-    const grid = rec?.grid;
-    if (grid?.values && grid?.lats && grid?.lons) {
-      const rgb = state.orbitMode === "filtered" ? "245,194,107" : "124,224,155";
-      for (let r = 0; r < grid.lats.length; r += 2) {
-        for (let c = 0; c < grid.lons.length; c += 2) {
-          const v = grid.values[r]?.[c];
-          if (v === undefined || v < 1.1) continue;
-          const p = proj(grid.lons[c], grid.lats[r], w, h);
-          const a = Math.min(0.72, (v - 0.85) / 5.0);
-          ctx.fillStyle = `rgba(${rgb},${a.toFixed(2)})`;
-          ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-    }
-
-    // Show held-out latest test earthquakes clearly on top of heatmap
-    const latestTest = [...data.events].sort((a, b) => (b.time_ms || 0) - (a.time_ms || 0)).slice(0, 50);
-    for (const ev of latestTest) {
-      const p = proj(ev.lon, ev.lat, w, h);
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  const bOrig = el("button", { type: "button", class: `btn${state.orbitMode === "origin" ? " is-active" : ""}`, text: `Tüm Kayıtlar (${origMult}×)`,
+  const bOrig = el("button", { type: "button", class: `btn${state.orbitMode === "origin" ? " is-active" : ""}`, text: `Tüm Kayıtlar (${origMult}× · Yeşil)`,
     onClick: () => { state.orbitMode = "origin"; renderOrbitTab(root); } });
-  const bFilt = el("button", { type: "button", class: `btn${state.orbitMode === "filtered" ? " is-active" : ""}`, text: `Düzeltilenler Hariç (${filtMult}×)`,
+  const bFilt = el("button", { type: "button", class: `btn${state.orbitMode === "filtered" ? " is-active" : ""}`, text: `Düzeltilenler Hariç (${filtMult}× · Sarı)`,
     onClick: () => { state.orbitMode = "filtered"; renderOrbitTab(root); } });
 
   root.replaceChildren(
     el("section", { class: "intro" }, [
-      el("h1", { text: "ORBIT: Geçmiş veriden çıkan yoğunluk haritası." }),
-      el("p", { text: "Çarpan (örn. 6,1×), modelin hiç görmediği son 5 günün depremlerini rastgele zar atmaya (1,0×) göre kaç kat daha isabetli bulduğunu anlatır." })
+      el("h1", { text: "ORBIT: 3B Dünya üzerinde deprem yoğunluğu." }),
+      el("p", { text: "1,0× rastgele tahmin demektir. Parlak yerler geçmişte sık deprem olan bölgelerdir; iki tuşa basıp yeşil ve sarı yoğunluk farkını kürede gör." })
     ]),
     el("section", { class: "grid-2" }, [
-      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${origMult}×` }), el("span", { class: "stat-label", text: "Tüm kayıtlar (yeşil harita)" })]),
-      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${filtMult}×` }), el("span", { class: "stat-label", text: "Sonradan düzeltilenler hariç (sarı harita)" })])
+      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${origMult}×` }), el("span", { class: "stat-label", text: "Tüm kayıtlar (yeşil)" })]),
+      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${filtMult}×` }), el("span", { class: "stat-label", text: "Sonradan düzeltilenler hariç (sarı)" })])
     ]),
     el("section", { class: "card" }, [
       el("div", { class: "row" }, [bOrig, bFilt]),
       canvas,
       el("div", { class: "result", text: state.orbitMode === "origin"
-        ? `Şu an yeşil harita açık (${curMult}×): tüm kayıtlar kullanıldı. Sarı düğmeye basarsan sonradan güncellenmiş kayıtlar çıkarıldığında skorun nasıl değiştiğini görürsün.`
-        : `Şu an sarı harita açık (${curMult}×): katalogda sonradan düzeltilen kayıtlar çıkarıldı. Böylece sonucun şişirilmediği dürüstçe ölçülür.` })
+        ? `Yeşil mod aktif (${origMult}×): son 5 günde olan beyaz noktaların parlak yeşil alanların içine düştüğünü gör.`
+        : `Sarı mod aktif (${filtMult}×): sonradan düzeltilmiş eski kayıtlar çıkarıldı. Böylece sonucun şişirilmediği dürüstçe test edildi.` })
     ])
   );
-  draw();
+
+  const heatPts = [];
+  const g = rec?.grid;
+  if (g?.values && g?.lats && g?.lons) {
+    for (let r = 0; r < g.lats.length; r += 2) {
+      for (let c = 0; c < g.lons.length; c += 2) {
+        const v = g.values[r]?.[c];
+        if (v !== undefined && v >= 1.15) heatPts.push({ lon: g.lons[c], lat: g.lats[r], v });
+      }
+    }
+  }
+  const latestTest = [...data.events].sort((a, b) => (b.time_ms || 0) - (a.time_ms || 0)).slice(0, 45);
+  const rgb = state.orbitMode === "filtered" ? "245,194,107" : "124,224,155";
+
+  mountGlobe(canvas, {
+    initialLon: 135,
+    initialLat: 15,
+    initialZoom: 1.0,
+    autoSpin: true,
+    drawOverlay(ctx, { cLon, cLat, cx, cy, R }) {
+      for (const hp of heatPts) {
+        const p = ortho(hp.lon, hp.lat, cLon, cLat, cx, cy, R);
+        if (!p.visible) continue;
+        const a = Math.min(0.75, (hp.v - 0.85) / 4.8) * p.depth;
+        if (a < 0.05) continue;
+        ctx.fillStyle = `rgba(${rgb},${a.toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 12 + a * 12, 0, Math.PI * 2); ctx.fill();
+      }
+      for (const ev of latestTest) {
+        const p = ortho(ev.lon, ev.lat, cLon, cLat, cx, cy, R);
+        if (!p.visible) continue;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      return { hitEvents: [], hitCities: [] };
+    }
+  });
 }
 
-/* ---------- 3) SENSÖR PLANI · APERTURE ---------- */
+/* ---------- 3) SENSÖR PLANI · APERTURE (HONEST FRAMING) ---------- */
 function renderSensorTab(root) {
   const sol = solveCoverage(data.events, state.sensorBudget, 300);
-  const canvas = el("canvas", { class: "map", width: 920, height: 460 });
+  const canvas = el("canvas", { class: "map", width: 920, height: 500 });
   const msg = el("div", { class: "result" });
 
-  function draw() {
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width, h = canvas.height;
-    drawWorld(ctx, data.worldMap, w, h);
-    for (const ev of data.events) {
-      const p = proj(ev.lon, ev.lat, w, h);
-      ctx.fillStyle = "rgba(180,200,192,0.22)";
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2); ctx.fill();
-    }
-    const list = state.sensorMode === "smart" ? sol.greedy : sol.baseline;
-    const ring = state.sensorMode === "smart" ? "#7ce09b" : "#f5c26b";
-    for (let i = 0; i < list.length; i++) {
-      const p = proj(list[i].lon, list[i].lat, w, h);
-      ctx.fillStyle = state.sensorMode === "smart" ? "rgba(124,224,155,0.20)" : "rgba(245,194,107,0.20)";
-      ctx.strokeStyle = ring; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#fff"; ctx.font = "700 11px system-ui, sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(i + 1), p.x, p.y);
-    }
-    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-    msg.textContent = state.sensorMode === "smart"
-      ? `Akıllı dağıtım (${state.sensorBudget} sensör): canlı verideki son ${sol.testTotal} test depreminin ${sol.greedyHit} tanesini yakaladı.`
-      : `Tek yere yığma (${state.sensorBudget} sensör): aynı son ${sol.testTotal} test depreminin sadece ${sol.baselineHit} tanesini yakaladı.`;
-  }
-
   const budgetRow = el("div", { class: "city-chips" }, [4, 8, 12, 16].map((k) =>
-    el("button", { type: "button", class: `chip${state.sensorBudget === k ? " is-active" : ""}`, text: `${k} sensör`,
+    el("button", { type: "button", class: `chip${state.sensorBudget === k ? " is-active" : ""}`, text: `${k} nokta`,
       onClick: () => { state.sensorBudget = k; renderSensorTab(root); } })
   ));
   const sBtn = el("button", { type: "button", class: `btn${state.sensorMode === "smart" ? " is-active" : ""}`, text: "Akıllı Dağıt",
@@ -489,14 +607,18 @@ function renderSensorTab(root) {
   const bBtn = el("button", { type: "button", class: `btn${state.sensorMode === "simple" ? " is-active" : ""}`, text: "Tek Yere Yığ",
     onClick: () => { state.sensorMode = "simple"; renderSensorTab(root); } });
 
+  msg.textContent = state.sensorMode === "smart"
+    ? `Son ${sol.testTotal} yeni deprem test edildi: akıllı dağıtım (${state.sensorBudget} nokta) ${sol.greedyHit} tanesini kapsadı.`
+    : `Son ${sol.testTotal} yeni deprem test edildi: tek yere yığmak (${state.sensorBudget} nokta) sadece ${sol.baselineHit} tanesini kapsadı.`;
+
   root.replaceChildren(
     el("section", { class: "intro" }, [
-      el("h1", { text: "APERTURE: Sınırlı sensörü nereye koymalıyız?" }),
-      el("p", { text: "Gerçek sismik ağlarda her istasyon kurulum, iletişim ve bakım maliyeti doğurur. Burada bütçeyi (4–16 sensör) seçerek canlı veride kapsama farkını görebilirsin." })
+      el("h1", { text: "APERTURE: Sınırlı bütçe olsaydı nereye bakardık?" }),
+      el("p", { text: "Gerçek sismik ağları devletler (AFAD, USGS, JMA vb.) zaten işletiyor. Burası bilimsel bir örnek: elinde sadece 4–16 noktalık bütçe olsaydı, hepsini tek yere yığmak mı yoksa dünyaya dağıtmak mı daha çok depremi yakalardı?" })
     ]),
     el("section", { class: "grid-2" }, [
-      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${sol.greedyHit} / ${sol.testTotal}` }), el("span", { class: "stat-label", text: `Akıllı dağıtım (${state.sensorBudget} sensör)` })]),
-      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${sol.baselineHit} / ${sol.testTotal}` }), el("span", { class: "stat-label", text: `Tek yere yığma (${state.sensorBudget} sensör)` })])
+      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${sol.greedyHit} / ${sol.testTotal}` }), el("span", { class: "stat-label", text: `Akıllı dağıtım (son ${sol.testTotal} yeni depremde)` })]),
+      el("div", { class: "stat" }, [el("span", { class: "stat-value", text: `${sol.baselineHit} / ${sol.testTotal}` }), el("span", { class: "stat-label", text: `Tek yere yığma (son ${sol.testTotal} yeni depremde)` })])
     ]),
     el("section", { class: "card" }, [
       el("div", { class: "row-between" }, [el("div", { class: "row" }, [sBtn, bBtn]), budgetRow]),
@@ -504,10 +626,38 @@ function renderSensorTab(root) {
       msg
     ])
   );
-  draw();
+
+  const list = state.sensorMode === "smart" ? sol.greedy : sol.baseline;
+  const ring = state.sensorMode === "smart" ? "#7ce09b" : "#f5c26b";
+  mountGlobe(canvas, {
+    initialLon: list[0]?.lon ?? 130,
+    initialLat: list[0]?.lat ?? 15,
+    initialZoom: 1.0,
+    autoSpin: true,
+    drawOverlay(ctx, { cLon, cLat, cx, cy, R }) {
+      for (const ev of data.events) {
+        const p = ortho(ev.lon, ev.lat, cLon, cLat, cx, cy, R);
+        if (!p.visible) continue;
+        ctx.fillStyle = "rgba(180,200,192,0.22)";
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = 0; i < list.length; i++) {
+        const p = ortho(list[i].lon, list[i].lat, cLon, cLat, cx, cy, R);
+        if (!p.visible) continue;
+        ctx.fillStyle = state.sensorMode === "smart" ? "rgba(124,224,155,0.22)" : "rgba(245,194,107,0.22)";
+        ctx.strokeStyle = ring; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(String(i + 1), p.x, p.y);
+      }
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      return { hitEvents: [], hitCities: [] };
+    }
+  });
 }
 
-/* ---------- 4) DALGA SÜRESİ (HONEST SEISMIC PHYSICS) ---------- */
+/* ---------- 4) DALGA SÜRESİ (EVERYDAY TURKISH) ---------- */
 function renderWaveTab(root) {
   const choices = [...data.events].sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0)).slice(0, 12);
   if (!state.waveEventId && choices[0]) state.waveEventId = choices[0].id;
@@ -523,20 +673,21 @@ function renderWaveTab(root) {
 
   const canvas = el("canvas", { class: "wave-canvas", width: 920, height: 220 });
   const msg = el("div", { class: "result" });
-  const runBtn = el("button", { type: "button", class: "btn btn-primary", text: "Dalga Yarışını Başlat" });
+  const runBtn = el("button", { type: "button", class: "btn btn-primary", textContent: "Yarışı Başlat" });
+  runBtn.textContent = "Yarışı Başlat";
 
   function getInfo() {
     const ev = choices.find((e) => e.id === state.waveEventId) || choices[0];
     const city = WORLD_CITIES.find((c) => c.id === state.waveCityId) || WORLD_CITIES[0];
     const km = ev ? Math.max(10, haversineKm(ev.lat, ev.lon, city.lat, city.lon)) : 100;
-    const fastSec = km / 6.0;
-    const strongSec = km / 3.5;
-    return { ev, city, km, fastSec, strongSec, gapSec: Math.max(0, strongSec - fastSec) };
+    const firstSec = km / 6.0;
+    const shakeSec = km / 3.5;
+    return { ev, city, km, firstSec, shakeSec, gapSec: Math.max(0, shakeSec - firstSec) };
   }
 
   function updateMsg() {
     const info = getInfo();
-    msg.textContent = `${info.city.name} şehrine uzaklık ${fmtNum(info.km)} km. Hafif dalga (P, ~6 km/s) ${fmtNum(info.fastSec)} sn, güçlü dalga (S, ~3,5 km/s) ${fmtNum(info.strongSec)} sn sonra gelir. Aradaki hazırlık farkı: ${fmtNum(info.gapSec)} saniye.`;
+    msg.textContent = `${info.city.name} şehrine mesafe ${fmtNum(info.km)} km. İlk haberci sinyal (P) ${fmtNum(info.firstSec)} sn’de, asıl sarsıntı (S) ${fmtNum(info.shakeSec)} sn’de varır. Aradaki kazanılan süre: ${fmtNum(info.gapSec)} saniye.`;
   }
 
   function draw() {
@@ -545,26 +696,26 @@ function renderWaveTab(root) {
     const w = canvas.width, h = canvas.height;
     ctx.fillStyle = "#0b1210"; ctx.fillRect(0, 0, w, h);
     const x0 = 70, x1 = w - 70, span = x1 - x0;
-    const yFast = 82, yStrong = 148;
+    const y1 = 82, y2 = 148;
 
     ctx.strokeStyle = "#283a35"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(x0, yFast); ctx.lineTo(x1, yFast); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x0, yStrong); ctx.lineTo(x1, yStrong); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, y2); ctx.lineTo(x1, y2); ctx.stroke();
 
-    const pFast = Math.min(1, state.waveSec / Math.max(1, info.fastSec));
-    const pStrong = Math.min(1, state.waveSec / Math.max(1, info.strongSec));
+    const p1 = Math.min(1, state.waveSec / Math.max(1, info.firstSec));
+    const p2 = Math.min(1, state.waveSec / Math.max(1, info.shakeSec));
 
     ctx.strokeStyle = "#6fd3cc"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(x0, yFast); ctx.lineTo(x0 + span * pFast, yFast); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, y1); ctx.lineTo(x0 + span * p1, y1); ctx.stroke();
     ctx.strokeStyle = "#f5c26b"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(x0, yStrong); ctx.lineTo(x0 + span * pStrong, yStrong); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, y2); ctx.lineTo(x0 + span * p2, y2); ctx.stroke();
 
-    ctx.fillStyle = "#6fd3cc"; ctx.beginPath(); ctx.arc(x0 + span * pFast, yFast, 9, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f5c26b"; ctx.beginPath(); ctx.arc(x0 + span * pStrong, yStrong, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#6fd3cc"; ctx.beginPath(); ctx.arc(x0 + span * p1, y1, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f5c26b"; ctx.beginPath(); ctx.arc(x0 + span * p2, y2, 9, 0, Math.PI * 2); ctx.fill();
 
     ctx.font = "600 14px system-ui, sans-serif";
-    ctx.fillStyle = "#6fd3cc"; ctx.fillText(`Hafif dalga / P — ~6,0 km/s (${fmtNum(info.fastSec)} sn)`, x0, yFast - 20);
-    ctx.fillStyle = "#f5c26b"; ctx.fillText(`Güçlü dalga / S — ~3,5 km/s (${fmtNum(info.strongSec)} sn)`, x0, yStrong - 20);
+    ctx.fillStyle = "#6fd3cc"; ctx.fillText(`1. İlk haberci sinyal (P) — çok hızlı, genelde hissedilmez (${fmtNum(info.firstSec)} sn)`, x0, y1 - 20);
+    ctx.fillStyle = "#f5c26b"; ctx.fillText(`2. Asıl sarsıntı (S) — daha yavaş, binaları sallayan dalga (${fmtNum(info.shakeSec)} sn)`, x0, y2 - 20);
     ctx.fillStyle = "#9eb2aa"; ctx.fillText("Deprem yeri", x0, 196);
     ctx.textAlign = "right"; ctx.fillText(info.city.name, x1, 196); ctx.textAlign = "left";
   }
@@ -573,29 +724,29 @@ function renderWaveTab(root) {
     stopWave();
     state.waveSec = 0;
     const info = getInfo();
-    const speed = Math.max(info.strongSec / 4.2, 2);
+    const speed = Math.max(info.shakeSec / 4.2, 2);
     function tick() {
       state.waveSec += 0.016 * speed;
       draw();
-      if (state.waveSec >= info.strongSec * 1.04) { state.waveTimer = null; runBtn.textContent = "Tekrar Başlat"; return; }
+      if (state.waveSec >= info.shakeSec * 1.04) { state.waveTimer = null; runBtn.textContent = "Tekrar Başlat"; return; }
       state.waveTimer = requestAnimationFrame(tick);
     }
-    runBtn.textContent = "Çalışıyor…";
+    runBtn.textContent = "İlerliyor…";
     state.waveTimer = requestAnimationFrame(tick);
   }
 
-  eqSel.addEventListener("change", () => { stopWave(); state.waveEventId = eqSel.value; state.waveSec = 0; runBtn.textContent = "Dalga Yarışını Başlat"; updateMsg(); draw(); });
-  citySel.addEventListener("change", () => { stopWave(); state.waveCityId = citySel.value; state.waveSec = 0; runBtn.textContent = "Dalga Yarışını Başlat"; updateMsg(); draw(); });
+  eqSel.addEventListener("change", () => { stopWave(); state.waveEventId = eqSel.value; state.waveSec = 0; runBtn.textContent = "Yarışı Başlat"; updateMsg(); draw(); });
+  citySel.addEventListener("change", () => { stopWave(); state.waveCityId = citySel.value; state.waveSec = 0; runBtn.textContent = "Yarışı Başlat"; updateMsg(); draw(); });
   runBtn.addEventListener("click", start);
 
   root.replaceChildren(
     el("section", { class: "intro" }, [
-      el("h1", { text: "Deprem olduktan sonra dalgalar şehre kaç saniyede gelir?" }),
-      el("p", { text: "Gerçek deprem dalgalarının çoğu insan kulağının duyamadığı düşük frekanslardadır (0,1–20 Hz), bu yüzden yapay ses eklenmedi. Önemli olan ilk dalga ile yıkıcı dalga arasındaki saniye farkıdır." })
+      el("h1", { text: "Deprem olduktan sonra asıl sarsıntı şehre kaç saniyede gelir?" }),
+      el("p", { text: "Bu tahmin değildir. Deprem başladıktan sonra önce hızlı bir haberci sinyal gelir, arkasından asıl sarsıntı gelir. İkisi arasındaki saniye farkı bize hazırlık süresi kazandırır." })
     ]),
     el("section", { class: "card" }, [
       el("div", { class: "grid-2" }, [
-        el("label", { class: "field" }, ["Canlı deprem seç", eqSel]),
+        el("label", { class: "field" }, ["Deprem seç", eqSel]),
         el("label", { class: "field" }, ["Şehir seç", citySel])
       ]),
       el("div", { class: "row" }, [runBtn]),
@@ -603,7 +754,6 @@ function renderWaveTab(root) {
       msg
     ])
   );
-
   updateMsg();
   draw();
 }
@@ -612,29 +762,25 @@ function renderWaveTab(root) {
 function renderAboutTab(root) {
   root.replaceChildren(
     el("section", { class: "intro" }, [
-      el("h1", { text: "TELLURIC’in 3 parçası ve veri kaynakları." }),
-      el("p", { text: "Her bölüm tek bir soruya dürüst ve ölçülebilir cevap verir." })
+      el("h1", { text: "TELLURIC ne yapar, neden var?" }),
+      el("p", { text: "Gerçek açık verileri herkesin anlayacağı 3D küre ve sade dille gösterir." })
     ]),
     el("section", { class: "card" }, [
       el("div", { class: "qa" }, [
-        el("h3", { text: "STRATA — Deprem Gruplama" }),
-        el("p", { text: "Canlı USGS verisinde birbirine 120 km ve 48 saat içinde gerçekleşen depremleri aynı grupta renklendirir." })
+        el("h3", { text: "STRATA — Peş Peşe Deprem Grupları" }),
+        el("p", { text: "120 km ve 48 saat içinde peş peşe olmuş en az 4 depremi aynı grupta toplar. Bir şehre veya gruba tıklayınca 3B dünya oraya yakınlaşır." })
       ]),
       el("div", { class: "qa" }, [
         el("h3", { text: "ORBIT — Yoğunluk Modeli" }),
-        el("p", { text: "Geçmiş günlerden çıkarılan yoğunluk haritasının, hiç görmediği yeni depremleri rastgele seçime (1,0×) göre kaç kat iyi açıkladığını ölçer." })
+        el("p", { text: "Geçmiş depremlerin yoğunluk haritasını, hiç görmediği son 5 günün depremleriyle test eder. Düzeltilmiş kayıtları çıkarınca farkı dürüstçe gösterir." })
       ]),
       el("div", { class: "qa" }, [
-        el("h3", { text: "APERTURE — Sensör Bütçesi Planlama" }),
-        el("p", { text: "4, 8, 12 veya 16 gözlem noktasını canlı katalog üzerinde tek yere yığmadan en geniş yeni depremi yakalayacak şekilde dağıtır." })
+        el("h3", { text: "APERTURE — Sınırlı Bütçe Deneyi" }),
+        el("p", { text: "Devletlerin mevcut ağlarının yerine geçmez; sınırlı bütçeyle (4–16 nokta) tek yere yığmak yerine dağıtmanın faydasını gerçek veriyle kanıtlar." })
       ]),
       el("div", { class: "qa" }, [
-        el("h3", { text: "Bu site depremi tahmin eder mi?" }),
-        el("p", { text: "Hayır. Depremin ne zaman olacağı önceden tahmin edilemez. Dalga Süresi bölümü deprem başladıktan sonra P ve S dalgalarının varış süresini hesaplar." })
-      ]),
-      el("div", { class: "qa" }, [
-        el("h3", { text: "Açık Veri ve Kaynak Kod" }),
-        el("p", { text: `Aktif veri kaynağı: ${data.feedSource}. Kod ve teknik doğrulama dosyaları GitHub üzerinde açıktır.` }),
+        el("h3", { text: "Veri Kaynağı" }),
+        el("p", { text: `${data.feedSource}. Kodlar GitHub üzerinde açıktır.` }),
         el("p", { style: "margin-top:8px;" }, [
           el("a", { class: "link", href: "https://github.com/batuhanerbenn03/telluric", target: "_blank", rel: "noopener noreferrer", text: "GitHub deposunu aç →" })
         ])
@@ -662,14 +808,9 @@ async function fetchLiveUsgs() {
     .map((f) => {
       const [lon, lat, depth_km] = f.geometry.coordinates;
       return {
-        id: f.id,
-        lon,
-        lat,
-        depth_km: Number(depth_km ?? 0),
-        mag: Number(f.properties.mag ?? 4.5),
-        place: f.properties.place || f.id,
-        time_ms: Number(f.properties.time ?? 0),
-        url: f.properties.url || ""
+        id: f.id, lon, lat, depth_km: Number(depth_km ?? 0),
+        mag: Number(f.properties.mag ?? 4.5), place: f.properties.place || f.id,
+        time_ms: Number(f.properties.time ?? 0), url: f.properties.url || ""
       };
     });
   if (!events.length) throw new Error("Empty live feed");
@@ -684,7 +825,6 @@ async function init() {
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === hash));
   }
 
-  // Load world map & ORBIT models in parallel with LIVE USGS feed (fallback to snapshot if offline)
   const [liveRes, mapRes, o1Res, o2Res] = await Promise.allSettled([
     fetchLiveUsgs(),
     fetch("./static-api/map_world.json").then((r) => r.json()),
@@ -705,7 +845,7 @@ async function init() {
     } catch { data.events = []; data.feedSource = "Veri alınamadı"; }
   }
 
-  if (mapRes.status === "fulfilled") data.worldMap = mapRes.value?.data || null;
+  if (mapRes.status === "fulfilled") data.worldRings = compileWorldRings(mapRes.value?.data);
   if (o1Res.status === "fulfilled") data.orbitOrigin = o1Res.value?.data || null;
   if (o2Res.status === "fulfilled") data.orbitFiltered = o2Res.value?.data || null;
 
