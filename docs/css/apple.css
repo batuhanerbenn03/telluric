@@ -1,46 +1,108 @@
-/* TELLURIC — Quiet Apple-Grade Dark Refinement
- * No forced web-unfriendly fonts, no noisy gradients — pure restraint, clarity,
- * clean system typography, subtle hairline borders, and balanced frosted glass.
+/* TELLURIC v2 — Unified Swiss Cartographic Dark Design System
+ * Consistent calm architecture across ALL 9 views:
+ *   Ana Sayfa · 3B Hikâye · Erken Uyarı · STRATA · ORBIT · APERTURE · Deneyler · Kaynaklar · Yöntemler
+ * Zero backdrop-filter GPU churn, zero bloated drop shadows, crisp hairline borders & tabular telemetry.
  */
 
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  background: var(--bg);
 }
 
 body {
-  background: var(--bg, #090F0E);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.55;
 }
 
+/* ---------- Shell: Top Header & Calm Side Rail ---------- */
 .app-header {
-  background: rgba(9, 15, 14, 0.78);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  height: 54px;
+  background: #0B100F;
+  border-bottom: 1px solid var(--border-soft);
+  padding: 0 20px;
+}
+
+.brand-wordmark {
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text);
 }
 
 .nav-rail {
-  background: rgba(9, 15, 14, 0.64);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  background: #0C1110;
+  border-right: 1px solid var(--border-soft);
+  padding: 14px 10px;
 }
 
 .nav-link {
-  border-radius: 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.nav-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .nav-link[aria-current="page"] {
-  background: rgba(180, 247, 151, 0.12);
-  border-color: rgba(180, 247, 151, 0.22);
+  background: var(--accent-soft);
+  border-color: rgba(158, 235, 134, 0.28);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.nav-divider {
+  margin: 10px 6px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.app-main {
+  background: var(--bg);
+}
+
+/* ---------- Typography Hierarchy (All 9 Views) ---------- */
+.eyebrow,
+.panel-label,
+.metric-label,
+.sis-eyebrow {
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.eyebrow,
+.sis-eyebrow {
+  color: var(--accent);
 }
 
 .view-title {
+  margin: 6px 0 8px;
+  font-size: clamp(1.5rem, 2.5vw, 2.15rem);
+  line-height: 1.16;
   letter-spacing: -0.025em;
-  font-weight: 650;
+  font-weight: 700;
+  color: var(--text);
 }
 
+.view-lead {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.56;
+  color: var(--text-secondary);
+  max-width: 66ch;
+}
+
+/* ---------- Unified Surface Cards (Zero Bloat, Crisp 1px Hairline) ---------- */
 .panel,
 .control-panel,
 .journey-card,
@@ -49,10 +111,19 @@ body {
 .map-card,
 .event-detail-card,
 .delta-cell,
-.sis-quake-card {
-  border-radius: 16px;
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.26);
+.pg-fold,
+.sis-quake-card,
+.accordion,
+.notice {
+  background: var(--surface-1);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.verdict-band {
+  border-color: var(--border);
+  background: var(--surface-2);
 }
 
 .metric-card {
@@ -60,56 +131,136 @@ body {
   flex-direction: column;
   gap: 5px;
   padding: 14px 16px;
-  background: rgba(14, 24, 21, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.metric-label {
-  font-size: 0.70rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(180, 247, 151, 0.85);
 }
 
 .metric-value {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #F3F6EE;
+  color: var(--text);
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .metric-desc {
   font-size: 0.80rem;
-  color: rgba(196, 214, 205, 0.78);
+  color: var(--text-muted);
   line-height: 1.35;
 }
 
-.map-toolbar .btn,
-.map-toolbar button,
-.segmented button,
-.mode-switch-btn {
-  white-space: nowrap;
-}
-
-@media (max-width: 960px) {
-  .nav-list {
-    flex-wrap: wrap !important;
-    overflow-x: visible !important;
-  }
-}
-
+/* ---------- Buttons & Segmented Controls ---------- */
 .btn,
 .mode-switch-btn,
 .sis-pill,
 .map-zoom-btn {
-  border-radius: 999px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-weight: 600;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .btn-primary {
-  font-weight: 600;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
 }
 
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.mode-switch {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 2px;
+}
+
+.mode-switch-btn {
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.mode-switch-btn.is-active {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+/* ---------- Maps & Toolbars ---------- */
+.map-card {
+  overflow: hidden;
+}
+
+.map-toolbar {
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--border-soft);
+  padding: 10px 14px;
+}
+
+.map-toolbar .btn,
+.map-toolbar button,
+.segmented button {
+  white-space: nowrap;
+}
+
+.map-zoom-controls {
+  background: var(--surface-overlay);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* ---------- Tables (Sources, Experiments, Methods, Strata, Aperture) ---------- */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th {
+  font-size: 0.70rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+}
+
+.data-table td {
+  border-bottom: 1px solid var(--border-soft);
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.data-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- Recent Quake Rows (Observatory) ---------- */
 .recent-quake-row {
   display: flex;
   flex-direction: column;
@@ -117,20 +268,70 @@ body {
   width: 100%;
   text-align: left;
   padding: 9px 11px;
-  border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.03);
-  color: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  color: var(--text);
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .recent-quake-row:hover {
-  background: rgba(180, 247, 151, 0.10);
-  border-color: rgba(180, 247, 151, 0.28);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .recent-quake-row.is-latest {
-  border-color: rgba(255, 224, 130, 0.36);
-  background: rgba(255, 224, 130, 0.06);
+  border-color: rgba(245, 231, 176, 0.42);
+  background: rgba(245, 231, 176, 0.06);
+}
+
+/* ---------- Collapsible Scientific Folds (Erken Uyarı / Analiz Lab) ---------- */
+.pg-fold-sum:hover {
+  background: var(--surface-2);
+}
+
+.pg-highlight {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+}
+
+.pg-select {
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+/* ---------- Responsive (No Clipping at 862px or Mobile) ---------- */
+@media (max-width: 960px) {
+  .nav-list {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    gap: 4px;
+  }
+  .app-header {
+    padding: 0 12px;
+  }
+}
+
+/* ---------- Quiet Scrollbar ---------- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #263630;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3F594F;
 }

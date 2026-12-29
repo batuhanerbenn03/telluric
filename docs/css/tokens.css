@@ -1,33 +1,33 @@
 :root {
   color-scheme: dark;
 
-  /* Carbon surfaces */
-  --bg: #090F0E;
-  --surface-0: #0D1513;
-  --surface-1: #111C19;
-  --surface-2: #16221F;
-  --surface-3: #1B2A26;
-  --surface-hover: #20332D;
-  --surface-selected: #253C30;
-  --surface-overlay: rgb(5 10 9 / 76%);
+  /* Carbon surfaces — Swiss Cartographic Dark (TELLURIC v2) */
+  --bg: #0A0E0D;
+  --surface-0: #0E1412;
+  --surface-1: #101614;
+  --surface-2: #141C19;
+  --surface-3: #192420;
+  --surface-hover: #1D2924;
+  --surface-selected: #203128;
+  --surface-overlay: rgb(8 12 11 / 86%);
 
-  /* Borders */
-  --border-soft: #253630;
-  --border: #354A41;
-  --border-strong: #71867C;
-  --border-focus: #B4F797;
+  /* Hairline borders */
+  --border-soft: #1B2722;
+  --border: #24332D;
+  --border-strong: #4A6057;
+  --border-focus: #9EEB86;
 
   /* Typography */
-  --text: #F3F6EE;
-  --text-secondary: #B6C3BC;
-  --text-muted: #93A69D;
-  --text-on-accent: #102414;
+  --text: #F1F5F2;
+  --text-secondary: #A9BBB3;
+  --text-muted: #7F938A;
+  --text-on-accent: #09150B;
 
-  /* Brand */
-  --accent: #B4F797;
-  --accent-hover: #C8FFB2;
-  --accent-pressed: #97D97D;
-  --accent-soft: rgb(180 247 151 / 12%);
+  /* Single surgical accent */
+  --accent: #9EEB86;
+  --accent-hover: #B6F5A2;
+  --accent-pressed: #86D66E;
+  --accent-soft: rgb(158 235 134 / 11%);
 
   /* Scientific colors */
   --observed: #B4F797;
