@@ -118,8 +118,8 @@ export async function mount(container, state) {
 
   const quickResultEl = createElement("div", {
     className: "pg-highlight",
-    style: "margin-top: 4px;",
-    textContent: "Şu an tüm gerçek depremleri görüyorsun. Yukarıdaki 3 tuştan birine basıp sonucu anında haritada gör."
+    style: "margin-top: 8px;",
+    textContent: "Hazır. Haritada son 30 günün gerçek depremleri açık — yukarıdaki bir tuşla sonucu anında gör."
   });
 
   async function applyQuickMode(mode) {
@@ -132,22 +132,22 @@ export async function mount(container, state) {
         const clusters = quickClusterData?.clusters || [];
         const top = [...clusters].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
         quickResultEl.textContent = top
-          ? `SONUÇ: ${formatInteger(quickClusterData.cluster_count)} ana grup bulundu! En kalabalığı: ${formatInteger(top.count)} deprem yan yana (en büyüğü ${formatMagnitude(top.max_mag)}).`
-          : "SONUÇ: Bu ay yoğun grup oluşmadı.";
+          ? `Sonuç: ${formatInteger(quickClusterData.cluster_count)} ana grup bulundu. En büyüğü ${formatInteger(top.count)} deprem (en yüksek ${formatMagnitude(top.max_mag)}).`
+          : "Sonuç: Bu eşiklerde yoğun grup oluşmadı.";
       } catch {
         quickResultEl.textContent = "Gruplama verisi alınamadı.";
       }
       viewMode = "2d";
       mapInstance?.redraw();
     } else if (mode === "sensors") {
-      quickResultEl.textContent = "En iyi 8 sensör noktası yerleştiriliyor…";
+      quickResultEl.textContent = "8 sensör noktası yerleştiriliyor…";
       try {
         const res = await runAperture({ budget: 8, radius_km: 250, target_mode: "group" });
         quickSensorData = res?.data || null;
         const g = quickSensorData?.greedy;
         const b = quickSensorData?.baseline;
         quickResultEl.textContent = g
-          ? `SONUÇ: Yeşil 8 sensör yeni depremlerin ${formatInteger(g.test_covered)}/${formatInteger(g.test_total)} tanesini yakaladı. Basit yöntem ise ${formatInteger(b?.test_covered ?? 0)} yakaladı.`
+          ? `Sonuç: Akıllı 8 sensör yeni depremlerin ${formatInteger(g.test_covered)}/${formatInteger(g.test_total)} tanesini yakaladı. Basit yöntem ${formatInteger(b?.test_covered ?? 0)} yakaladı.`
           : "Sensör planı hazır değil.";
       } catch {
         quickResultEl.textContent = "Sensör verisi alınamadı.";
@@ -155,12 +155,12 @@ export async function mount(container, state) {
       viewMode = "2d";
       mapInstance?.redraw();
     } else {
-      quickResultEl.textContent = "Tüm gerçek depremler gösteriliyor. Bir tuşa basıp sonucu anında haritada gör.";
+      quickResultEl.textContent = "Ham haritaya dönüldü. Bir tuş seçip sonucu haritada görebilirsin.";
       mapInstance?.redraw();
     }
   }
 
-  // Header
+  // Header — buttons ABOVE the result line, single primary CTA
   const header = createElement("header", { className: "view-header" }, [
     createElement("div", { className: "view-hero" }, [
       createElement("span", { className: "eyebrow", textContent: TR.observatory.eyebrow }),
@@ -169,72 +169,61 @@ export async function mount(container, state) {
         className: "view-lead",
         textContent: TR.observatory.lead
       }),
+      createElement("div", { className: "row", style: "flex-wrap:wrap;gap:8px;margin-top:12px;" }, [
+        createElement("button", {
+          type: "button",
+          className: "btn btn-primary",
+          textContent: "8 Sensörü Yerleştir",
+          onClick: () => applyQuickMode("sensors")
+        }),
+        createElement("button", {
+          type: "button",
+          className: "btn",
+          textContent: "Kümeleri Göster",
+          onClick: () => applyQuickMode("clusters")
+        }),
+        createElement("a", {
+          href: "#/explore",
+          className: "btn",
+          textContent: "Dalgayı Test Et →"
+        }),
+        createElement("button", {
+          type: "button",
+          className: "btn btn-ghost",
+          textContent: "Sıfırla",
+          onClick: () => applyQuickMode("raw")
+        })
+      ]),
       quickResultEl
-    ]),
-    createElement("div", { className: "row", style: "flex-wrap:wrap;gap:8px;" }, [
-      createElement("button", {
-        type: "button",
-        className: "btn btn-primary",
-        textContent: "1. Kümeleri Göster",
-        onClick: () => applyQuickMode("clusters")
-      }),
-      createElement("button", {
-        type: "button",
-        className: "btn btn-primary",
-        textContent: "2. 8 Sensör Yerleştir",
-        onClick: () => applyQuickMode("sensors")
-      }),
-      createElement("a", {
-        href: "#/explore",
-        className: "btn",
-        textContent: "3. Dalgayı Test Et →"
-      }),
-      createElement("button", {
-        type: "button",
-        className: "btn btn-ghost",
-        textContent: "Sıfırla",
-        onClick: () => applyQuickMode("raw")
-      })
     ])
   ]);
 
-  // 3-Step Interactive Journey Strip
-  const journeySteps = [
-    {
-      href: "#/strata",
-      code: "ADIM 1 · STRATA",
-      title: "Yakın depremleri grupla",
-      desc: "Tıkla: yakın yer ve zamanda olan depremler aynı renge boyanır.",
-      meta: "Renkleri değiştirip gör →"
-    },
-    {
-      href: "#/orbit",
-      code: "ADIM 2 · ORBIT",
-      title: "Geçmişle geleceği test et",
-      desc: "Tıkla: eski verinin yeni depremleri kaç kat iyi bulduğunu gör.",
-      meta: "Sonucu test et →"
-    },
-    {
-      href: "#/aperture",
-      code: "ADIM 3 · APERTURE",
-      title: "8 sensörü yerleştir",
-      desc: "Tıkla: sensör halkaları haritada en verimli yerlere yerleşsin.",
-      meta: "Halkaları yerleştir →"
-    }
-  ];
-
-  const journeyStrip = createElement(
-    "section",
-    { className: "journey-grid", "aria-label": "Üç adımlı keşif akışı" },
-    journeySteps.map((step) =>
-      createElement("a", { href: step.href, className: "journey-card" }, [
-        createElement("span", { className: "journey-step", textContent: step.code }),
-        createElement("h2", { className: "journey-title", textContent: step.title }),
-        createElement("p", { className: "journey-desc", textContent: step.desc }),
-        createElement("span", { className: "journey-meta", textContent: step.meta })
-      ])
-    )
-  );
+  // Crisp 4-cell Purpose ↔ Result Alignment Strip (replaces redundant duplicate journey cards)
+  const journeyStrip = createElement("section", {
+    className: "kpi-grid",
+    "aria-label": "Amaç ve sonuç özeti"
+  }, [
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "KİM İÇİN" }),
+      createElement("span", { className: "metric-value", style: "font-size:1.05rem;", textContent: "Planlama & Veri" }),
+      createElement("span", { className: "metric-desc", textContent: "Afet ağları, GeoAI ve meraklılar" })
+    ]),
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "AMAÇ" }),
+      createElement("span", { className: "metric-value", style: "font-size:1.05rem;", textContent: "Doğru Konum" }),
+      createElement("span", { className: "metric-desc", textContent: "Sınırlı 8 sensörü en verimli yere koymak" })
+    ]),
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "GERÇEK VERİ" }),
+      createElement("span", { className: "metric-value mono", style: "font-size:1.05rem;", textContent: state.catalog ? `${formatInteger(events.length)} USGS` : "—" }),
+      createElement("span", { className: "metric-desc", textContent: "28 doğrulanmış açık kaynak (M4.5+)" })
+    ]),
+    createElement("div", { className: "metric-card" }, [
+      createElement("span", { className: "metric-label", textContent: "SOMUT SONUÇ" }),
+      createElement("span", { className: "metric-value mono", style: "font-size:1.05rem;", textContent: "Akıllı > Basit" }),
+      createElement("span", { className: "metric-desc", textContent: "Üstteki tuşla canlı haritada doğrula" })
+    ])
+  ]);
 
   // Honest loading / error banner
   let stateBanner = null;

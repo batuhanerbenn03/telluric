@@ -63,9 +63,9 @@ export const TR = {
     insufficientData: "Bilimsel değerlendirme için yeterli gözlem yok."
   },
   observatory: {
-    eyebrow: "TELLURIC · 488 GERÇEK DEPREM",
-    title: "Bir tuşa bas, sonucu haritada gör.",
-    lead: "Deprem tahmini yapmaz. Gerçek USGS verisiyle benzer depremleri gruplar, 8 sensörün en iyi yerini bulur ve dalganın şehre kaç saniyede ulaşacağını hesaplar.",
+    eyebrow: "TELLURIC · AÇIK SİSMİK VERİ ARACI",
+    title: "8 sensörü nereye koyarsan en çok depremi yakalarsın?",
+    lead: "Afet planlama, veri bilimi ve meraklılar için: gerçek USGS verisinde kümeleri bulur, 8 sensörü en verimli noktaya yerleştirir ve dalga süresini ölçer. Deprem tahmini yapmaz.",
     kpis: {
       count: "Gerçek deprem kaydı",
       maxMag: "En büyük şiddet",
