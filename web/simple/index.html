@@ -4,17 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>TELLURIC — Depremleri Basitçe Anla</title>
+  <title>TELLURIC — Küresel Deprem Laboratuvarı</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./simple.css?v=1">
+  <link rel="stylesheet" href="./simple.css?v=2">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="#harita" class="brand">TELLURIC</a>
+      <a href="#harita" class="brand">
+        <img src="./assets/logo.svg" alt="" class="brand-logo" width="28" height="28">
+        <span>TELLURIC</span>
+      </a>
       <nav class="tabs" aria-label="Bölümler">
-        <button type="button" class="tab is-active" data-tab="harita">Harita</button>
-        <button type="button" class="tab" data-tab="sensor">Sensörler</button>
+        <button type="button" class="tab is-active" data-tab="harita">Harita · STRATA</button>
+        <button type="button" class="tab" data-tab="orbit">Yoğunluk · ORBIT</button>
+        <button type="button" class="tab" data-tab="sensor">8 Sensör · APERTURE</button>
         <button type="button" class="tab" data-tab="dalga">Dalga Hızı</button>
         <button type="button" class="tab" data-tab="hakkinda">Hakkında</button>
       </nav>
@@ -25,10 +29,10 @@
 
   <footer class="footer">
     <div class="container">
-      Gerçek açık deprem verileriyle hazırlanmıştır. Deprem tahmini yapmaz.
+      TELLURIC · Gerçek açık deprem verileriyle hazırlanmıştır. Deprem tahmini yapmaz.
     </div>
   </footer>
 
-  <script type="module" src="./simple.js?v=1"></script>
+  <script type="module" src="./simple.js?v=2"></script>
 </body>
 </html>
